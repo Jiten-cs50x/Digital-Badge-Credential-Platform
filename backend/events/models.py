@@ -1,0 +1,100 @@
+
+import uuid
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.utils.text import slugify
+
+
+class Event(models.Model):
+
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Draft"
+        PUBLISHED = "PUBLISHED", "Published"
+        COMPLETED = "COMPLETED", "Completed"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    title = models.CharField(max_length=200)
+
+    slug = models.SlugField(
+        max_length=250,
+        unique=True,
+        blank=True,
+    )
+
+    description = models.TextField()
+
+    venue = models.CharField(max_length=255)
+
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+
+    registration_opens_at = models.DateTimeField()
+    registration_closes_at = models.DateTimeField()
+
+    capacity = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Leave empty for unlimited registrations.",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.DRAFT,
+    )
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_events",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-starts_at"]
+        indexes = [
+            models.Index(fields=["status", "starts_at"]),
+        ]
+
+    def clean(self):
+        super().clean()
+
+        if self.ends_at and self.starts_at:
+            if self.ends_at <= self.starts_at:
+                raise ValidationError({
+                    "ends_at": "Event end must be after its start."
+                })
+
+        if self.registration_opens_at and self.registration_closes_at:
+            if self.registration_closes_at <= self.registration_opens_at:
+                raise ValidationError({
+                    "registration_closes_at":
+                        "Registration closing must be after opening."
+                })
+
+        if self.registration_closes_at and self.starts_at:
+            if self.registration_closes_at > self.starts_at:
+                raise ValidationError({
+                    "registration_closes_at":
+                        "Registration must close before the event starts."
+                })
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            base_slug = slugify(self.title) or "event"
+            self.slug = f"{base_slug}-{uuid.uuid4().hex[:8]}"
+
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.title
