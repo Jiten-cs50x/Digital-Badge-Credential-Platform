@@ -6,7 +6,7 @@ from .models import Event
 from .permissions import IsPlatformAdminOrReadOnly
 from .serializers import EventSerializer
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from rest_framework import status, viewsets
@@ -134,12 +134,18 @@ class EventViewSet(viewsets.ModelViewSet):
                 registration_status = Registration.Status.PENDING
 
             # Create the registration.
-            registration = Registration.objects.create(
-                event=event,
-                student=request.user,
-                answers=serializer.validated_data["answers"],
-                status=registration_status,
-            )
+            try:
+                registration = Registration.objects.create(
+                    event=event,
+                    student=request.user,
+                    status=registration_status,
+                    answers=serializer.validated_data["answers"],
+                )
+            except IntegrityError:
+                return Response(
+                    {"detail": "You have already registered for this event."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         return Response(
             RegistrationSerializer(registration).data,
