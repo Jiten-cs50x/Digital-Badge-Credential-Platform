@@ -21,7 +21,9 @@ load_dotenv(BASE_DIR.parent / ".env")
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-7ye^4pgadf8ty_m+xw)5*dr=@3%a-0n#=07p$03b!kpg*me7lx'
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
+if not SECRET_KEY:
+    raise ValueError("DJANGO_SECRET_KEY is not set in .env")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
