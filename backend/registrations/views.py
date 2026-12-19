@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status, viewsets
@@ -6,10 +6,12 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from accounts.models import User
 from events.models import Event
-from .models import Attendance, Registration
+from .models import Attendance, ParticipantSubstitution, Registration
 from .serializers import (
     AttendanceWriteSerializer,
+    ParticipantSubstitutionCreateSerializer,
     RegistrationAdmitSerializer,
     RegistrationReviewSerializer,
     RegistrationSerializer,
@@ -17,7 +19,7 @@ from .serializers import (
 
 
 class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
-    """View registrations and manage review, attendance, and cancellation."""
+    """View registrations and manage review, attendance, substitution, and cancellation."""
 
     serializer_class = RegistrationSerializer
     permission_classes = [IsAuthenticated]
@@ -43,6 +45,109 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
     def me(self, request):
         registrations = self.get_queryset().filter(student=request.user)
         return Response(self.get_serializer(registrations, many=True).data)
+
+    @action(detail=True, methods=["post"])
+    def substitute(self, request, pk=None):
+        """Replace a registered participant while preserving both registration records.
+
+        The replacement inherits the original registration's workflow status and
+        answers. Attendance is deliberately not copied: the substitute's attendance
+        must be recorded separately.
+        """
+        if not self.is_admin():
+            return Response(
+                {"detail": "Only administrators can substitute participants."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = ParticipantSubstitutionCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        replacement_student = serializer.validated_data["student_id"]
+        reason = serializer.validated_data["reason"]
+        initial = get_object_or_404(Registration, pk=pk)
+
+        with transaction.atomic():
+            event = Event.objects.select_for_update().get(pk=initial.event_id)
+            original = get_object_or_404(
+                Registration.objects.select_for_update().select_related("student"),
+                pk=pk,
+                event=event,
+            )
+
+            if original.status not in [
+                Registration.Status.PENDING,
+                Registration.Status.APPROVED,
+                Registration.Status.WAITLISTED,
+            ]:
+                return Response(
+                    {"detail": "Only pending, approved, or waitlisted registrations can be replaced."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if original.student_id == replacement_student.pk:
+                return Response(
+                    {"detail": "A participant cannot replace themselves."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if Registration.objects.filter(
+                event=event, student=replacement_student
+            ).exists():
+                return Response(
+                    {"detail": "The substitute already has a registration for this event."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            original_status = original.status
+            now = timezone.now()
+            original.status = Registration.Status.REPLACED
+            original.review_notes = (
+                f"{original.review_notes}\nReplaced by an administrator: {reason}"
+            ).strip()
+            original.save(update_fields=["status", "review_notes"])
+
+            try:
+                # A nested savepoint lets us handle a uniqueness race without
+                # leaving the surrounding event transaction unusable.
+                with transaction.atomic():
+                    replacement = Registration.objects.create(
+                        event=event,
+                        student=replacement_student,
+                        answers=original.answers,
+                        status=original_status,
+                        reviewed_by=original.reviewed_by,
+                        reviewed_at=original.reviewed_at,
+                        review_notes=(
+                            f"Substituted for {original.student.email}. "
+                            f"Reason: {reason}"
+                        ),
+                    )
+            except IntegrityError:
+                return Response(
+                    {"detail": "The substitute already has a registration for this event."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            substitution = ParticipantSubstitution.objects.create(
+                event=event,
+                original_registration=original,
+                replacement_registration=replacement,
+                changed_by=request.user,
+                reason=reason,
+            )
+
+        return Response(
+            {
+                "id": str(substitution.pk),
+                "event": str(event.pk),
+                "reason": substitution.reason,
+                "changed_by": request.user.email,
+                "created_at": substitution.created_at,
+                "original_registration": RegistrationSerializer(original).data,
+                "replacement_registration": RegistrationSerializer(replacement).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
     @action(detail=True, methods=["post"])
     def review(self, request, pk=None):
@@ -71,17 +176,11 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
             new_status = serializer.validated_data["status"]
             if new_status == Registration.Status.APPROVED:
                 confirmed_count = Registration.objects.filter(
-                    event=event,
-                    status=Registration.Status.APPROVED,
+                    event=event, status=Registration.Status.APPROVED
                 ).count()
                 if event.capacity is not None and confirmed_count >= event.capacity:
                     return Response(
-                        {
-                            "detail": (
-                                "Cannot approve this registration: event capacity "
-                                "has already been reached."
-                            )
-                        },
+                        {"detail": "Cannot approve this registration: event capacity has already been reached."},
                         status=status.HTTP_409_CONFLICT,
                     )
 
@@ -121,8 +220,7 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
                 )
 
             confirmed_count = Registration.objects.filter(
-                event=event,
-                status=Registration.Status.APPROVED,
+                event=event, status=Registration.Status.APPROVED
             ).count()
             if event.capacity is not None and confirmed_count >= event.capacity:
                 return Response(
