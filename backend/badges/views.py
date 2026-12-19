@@ -16,6 +16,8 @@ from .serializers import (
     BadgeTemplateSerializer,
     EventBadgeSerializer,
     ManualBadgeAwardCreateSerializer,
+    BadgeAwardReviewSerializer,
+    BulkBadgeAwardReviewSerializer,
 )
 
 
@@ -227,3 +229,92 @@ class EventBadgeDetailView(generics.RetrieveUpdateAPIView):
         return EventBadge.objects.filter(
             event__slug=self.kwargs["event_slug"]
         ).select_related("event", "badge_template")
+
+
+
+class BadgeAwardReviewView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+
+    def post(self, request, award_id):
+        serializer = BadgeAwardReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        with transaction.atomic():
+            award = get_object_or_404(
+                BadgeAward.objects.select_for_update(),
+                pk=award_id,
+            )
+            if award.status != BadgeAward.Status.PENDING:
+                raise ValidationError({
+                    "status": "Only pending awards can be reviewed."
+                })
+
+            award.status = serializer.validated_data["status"]
+            award.review_notes = serializer.validated_data["review_notes"]
+            award.reviewed_by = request.user
+            award.reviewed_at = timezone.now()
+            award.save(update_fields=[
+                "status",
+                "review_notes",
+                "reviewed_by",
+                "reviewed_at",
+                "updated_at",
+            ])
+
+        award = BadgeAward.objects.select_related(
+            "student", "event_badge__event", "event_badge__badge_template"
+        ).get(pk=award.pk)
+        return Response(BadgeAwardSerializer(award).data)
+
+
+class BulkBadgeAwardReviewView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+
+    def post(self, request):
+        serializer = BulkBadgeAwardReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        award_ids = data["award_ids"]
+
+        with transaction.atomic():
+            awards = list(
+                BadgeAward.objects.select_for_update().filter(pk__in=award_ids)
+            )
+            found_ids = {award.pk for award in awards}
+            missing_ids = [str(award_id) for award_id in award_ids if award_id not in found_ids]
+            if missing_ids:
+                raise ValidationError({
+                    "award_ids": "One or more award IDs do not exist."
+                })
+
+            non_pending = [
+                str(award.pk)
+                for award in awards
+                if award.status != BadgeAward.Status.PENDING
+            ]
+            if non_pending:
+                raise ValidationError({
+                    "award_ids": (
+                        "Every award must be pending. Already reviewed awards: "
+                        + ", ".join(non_pending)
+                    )
+                })
+
+            reviewed_at = timezone.now()
+            BadgeAward.objects.filter(pk__in=award_ids).update(
+                status=data["status"],
+                review_notes=data["review_notes"],
+                reviewed_by=request.user,
+                reviewed_at=reviewed_at,
+                updated_at=reviewed_at,
+            )
+
+        reviewed_awards = BadgeAward.objects.filter(
+            pk__in=award_ids
+        ).select_related(
+            "student", "event_badge__event", "event_badge__badge_template"
+        )
+        return Response({
+            "reviewed_count": len(award_ids),
+            "awards": BadgeAwardSerializer(reviewed_awards, many=True).data,
+        })
