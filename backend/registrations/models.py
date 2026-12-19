@@ -172,6 +172,7 @@ class TeamMembership(models.Model):
         ACCEPTED = "ACCEPTED", "Accepted"
         DECLINED = "DECLINED", "Declined"
         REMOVED = "REMOVED", "Removed"
+        REPLACED = "REPLACED", "Replaced"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     team = models.ForeignKey(
@@ -216,3 +217,34 @@ class TeamMembership(models.Model):
 
     def __str__(self):
         return f"{self.student} - {self.team.name} ({self.status})"
+
+
+class TeamMembershipSubstitution(models.Model):
+    """Audit record for an administrator replacing a team participant."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    event = models.ForeignKey(
+        "events.Event", on_delete=models.PROTECT, related_name="team_member_substitutions"
+    )
+    team = models.ForeignKey(
+        Team, on_delete=models.PROTECT, related_name="member_substitutions"
+    )
+    original_membership = models.OneToOneField(
+        TeamMembership, on_delete=models.PROTECT, related_name="substitution_as_original"
+    )
+    replacement_membership = models.OneToOneField(
+        TeamMembership, on_delete=models.PROTECT, related_name="substitution_as_replacement"
+    )
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="team_member_substitutions_made",
+    )
+    reason = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["event", "created_at"])]
+
+    def __str__(self):
+        return f"{self.original_membership.student} replaced in {self.team.name}"
