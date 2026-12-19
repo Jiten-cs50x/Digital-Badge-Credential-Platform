@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
-from .models import BadgeTemplate, EventBadge
+from accounts.models import User
+from .models import BadgeAward, BadgeTemplate, EventBadge
 
 
 class BadgeTemplateSerializer(serializers.ModelSerializer):
@@ -105,3 +106,47 @@ class EventBadgeSerializer(serializers.ModelSerializer):
                 )
             })
         return attrs
+
+
+class ManualBadgeAwardCreateSerializer(serializers.Serializer):
+    student_id = serializers.PrimaryKeyRelatedField(
+        source="student",
+        queryset=User.objects.filter(role=User.Role.STUDENT),
+    )
+    eligibility_reason = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+
+
+class BadgeAwardSerializer(serializers.ModelSerializer):
+    student_email = serializers.EmailField(source="student.email", read_only=True)
+    event_title = serializers.CharField(
+        source="event_badge.event.title",
+        read_only=True,
+    )
+    badge_template_name = serializers.CharField(
+        source="event_badge.badge_template.name",
+        read_only=True,
+    )
+
+    class Meta:
+        model = BadgeAward
+        fields = [
+            "id",
+            "event_badge",
+            "event_title",
+            "badge_template_name",
+            "student",
+            "student_email",
+            "status",
+            "eligibility_reason",
+            "source",
+            "reviewed_by",
+            "reviewed_at",
+            "review_notes",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
