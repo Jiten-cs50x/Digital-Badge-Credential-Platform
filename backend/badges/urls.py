@@ -2,6 +2,8 @@ from django.urls import path
 
 from .views import (
     AttendanceAwardGenerationView,
+    BadgeAwardReviewView,
+    BulkBadgeAwardReviewView,
     BadgeAwardListCreateView,
     BadgeTemplateDetailView,
     BadgeTemplateListCreateView,
@@ -11,6 +13,16 @@ from .views import (
 
 
 urlpatterns = [
+    path(
+        "badge-awards/<uuid:award_id>/review/",
+        BadgeAwardReviewView.as_view(),
+        name="badge-award-review",
+    ),
+    path(
+        "badge-awards/bulk-review/",
+        BulkBadgeAwardReviewView.as_view(),
+        name="badge-award-bulk-review",
+    ),
     path(
         "badge-templates/",
         BadgeTemplateListCreateView.as_view(),
