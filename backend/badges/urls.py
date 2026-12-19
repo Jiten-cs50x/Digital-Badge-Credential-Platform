@@ -5,6 +5,9 @@ from .views import (
     BadgeAwardReviewView,
     BulkBadgeAwardReviewView,
     CredentialIssueView,
+    CertificateTemplateListCreateView,
+    CertificateTemplateDetailView,
+    MyCertificateDownloadView,
     MyCredentialListView,
     PublicCredentialVerificationView,
     BadgeAwardListCreateView,
@@ -16,6 +19,21 @@ from .views import (
 
 
 urlpatterns = [
+    path(
+        "certificate-templates/",
+        CertificateTemplateListCreateView.as_view(),
+        name="certificate-template-list",
+    ),
+    path(
+        "certificate-templates/<uuid:pk>/",
+        CertificateTemplateDetailView.as_view(),
+        name="certificate-template-detail",
+    ),
+    path(
+        "credentials/<uuid:credential_id>/certificate/",
+        MyCertificateDownloadView.as_view(),
+        name="my-certificate-download",
+    ),
     path(
         "badge-awards/<uuid:award_id>/issue-credential/",
         CredentialIssueView.as_view(),
