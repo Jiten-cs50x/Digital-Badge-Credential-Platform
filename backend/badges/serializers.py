@@ -1,7 +1,5 @@
 from rest_framework import serializers
 
-from events.models import Event
-
 from .models import BadgeTemplate, EventBadge
 
 
@@ -61,7 +59,13 @@ class EventBadgeSerializer(serializers.ModelSerializer):
             "is_active",
             "created_at",
         ]
-        read_only_fields = ["id", "event", "event_title", "badge_template_name", "created_at"]
+        read_only_fields = [
+            "id",
+            "event",
+            "event_title",
+            "badge_template_name",
+            "created_at",
+        ]
 
     def validate_eligibility_rules(self, value):
         if not isinstance(value, dict):
@@ -70,3 +74,34 @@ class EventBadgeSerializer(serializers.ModelSerializer):
             )
         return value
 
+    def validate(self, attrs):
+        template = attrs.get(
+            "badge_template",
+            getattr(self.instance, "badge_template", None),
+        )
+        if template is None:
+            return attrs
+
+        if self.instance is not None:
+            event = self.instance.event
+            assignments = EventBadge.objects.filter(
+                event=event,
+                badge_template=template,
+            ).exclude(pk=self.instance.pk)
+        else:
+            view = self.context.get("view")
+            if view is None or not hasattr(view, "get_event"):
+                return attrs
+            event = view.get_event()
+            assignments = EventBadge.objects.filter(
+                event=event,
+                badge_template=template,
+            )
+
+        if assignments.exists():
+            raise serializers.ValidationError({
+                "badge_template": (
+                    "This badge template is already assigned to this event."
+                )
+            })
+        return attrs
