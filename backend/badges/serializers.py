@@ -64,7 +64,7 @@ class CertificateTemplateSerializer(serializers.ModelSerializer):
         if not isinstance(value, dict):
             raise serializers.ValidationError("Field positions must be a JSON object.")
         allowed_fields = {
-            "student_name", "event_title", "badge_name", "issued_at", "credential_id",
+            "student_name", "event_title", "badge_name", "issued_at", "credential_id", "qr_code",
         }
         for field_name, config in value.items():
             if field_name not in allowed_fields:
@@ -77,6 +77,12 @@ class CertificateTemplateSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError(
                         f"{field_name}.{coordinate} must be a number between 0 and 100."
                     )
+            if field_name == "qr_code" and "size" in config and (
+                not isinstance(config["size"], int) or not 64 <= config["size"] <= 600
+            ):
+                raise serializers.ValidationError(
+                    "qr_code.size must be an integer between 64 and 600."
+                )
             if "font_size" in config and (
                 not isinstance(config["font_size"], int) or not 8 <= config["font_size"] <= 200
             ):
