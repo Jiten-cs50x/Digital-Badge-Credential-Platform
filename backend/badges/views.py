@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 from events.models import Event
 from registrations.models import Attendance, Registration
 
-from .models import BadgeAward, BadgeTemplate, EventBadge
+from .models import BadgeAward, BadgeTemplate, Credential, EventBadge
 from .permissions import IsPlatformAdmin
 from .serializers import (
     BadgeAwardSerializer,
@@ -18,7 +18,10 @@ from .serializers import (
     ManualBadgeAwardCreateSerializer,
     BadgeAwardReviewSerializer,
     BulkBadgeAwardReviewSerializer,
+    CredentialSerializer,
+    PublicCredentialVerificationSerializer,
 )
+from .services import issue_credential
 
 
 class BadgeTemplateListCreateView(generics.ListCreateAPIView):
@@ -318,3 +321,67 @@ class BulkBadgeAwardReviewView(APIView):
             "reviewed_count": len(award_ids),
             "awards": BadgeAwardSerializer(reviewed_awards, many=True).data,
         })
+
+
+
+class CredentialIssueView(APIView):
+    """Admin endpoint that issues a credential for an approved award."""
+
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+
+    def post(self, request, award_id):
+        with transaction.atomic():
+            award = get_object_or_404(
+                BadgeAward.objects.select_for_update().select_related(
+                    "student", "event_badge__event", "event_badge__badge_template"
+                ),
+                pk=award_id,
+            )
+
+            existing = Credential.objects.filter(badge_award=award).first()
+            if existing is not None:
+                return Response(
+                    CredentialSerializer(existing).data,
+                    status=status.HTTP_200_OK,
+                )
+
+            if award.status != BadgeAward.Status.APPROVED:
+                raise ValidationError({
+                    "status": "Only approved badge awards can receive credentials."
+                })
+
+            issued_at = timezone.now()
+            credential = issue_credential(award, issued_at)
+
+        return Response(
+            CredentialSerializer(credential).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class MyCredentialListView(generics.ListAPIView):
+    """A student can view only credentials belonging to their own awards."""
+
+    serializer_class = CredentialSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return Credential.objects.filter(
+            badge_award__student=self.request.user
+        ).select_related("badge_award")
+
+
+class PublicCredentialVerificationView(generics.RetrieveAPIView):
+    """Public lookup by opaque credential identifier; revoked credentials remain visible."""
+
+    serializer_class = PublicCredentialVerificationSerializer
+    permission_classes = [permissions.AllowAny]
+    lookup_field = "public_id"
+    lookup_url_kwarg = "public_id"
+
+    def get_queryset(self):
+        return Credential.objects.select_related(
+            "badge_award__student",
+            "badge_award__event_badge__event",
+            "badge_award__event_badge__badge_template",
+        )
