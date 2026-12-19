@@ -1,4 +1,3 @@
-
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -7,6 +6,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from events.models import Event
 from .models import Attendance, Registration
 from .serializers import (
     AttendanceWriteSerializer,
@@ -16,9 +16,7 @@ from .serializers import (
 
 
 class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
-    """
-    View registrations and manage review, attendance, and cancellation.
-    """
+    """View registrations and manage review, attendance, and cancellation."""
 
     serializer_class = RegistrationSerializer
     permission_classes = [IsAuthenticated]
@@ -29,37 +27,25 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         queryset = Registration.objects.select_related(
-            "event",
-            "student",
-            "reviewed_by",
-            "attendance",
-            "attendance__marked_by",
+            "event", "student", "reviewed_by", "attendance", "attendance__marked_by"
         )
+        if not self.is_admin():
+            queryset = queryset.filter(student=self.request.user)
 
-        if self.is_admin():
-            return queryset
+        status_filter = self.request.query_params.get("status")
+        if status_filter in Registration.Status.values:
+            queryset = queryset.filter(status=status_filter)
 
-        return queryset.filter(student=self.request.user)
+        return queryset
 
     @action(detail=False, methods=["get"])
     def me(self, request):
-        """Return registrations belonging to the logged-in user."""
-
-        registrations = self.get_queryset().filter(
-            student=request.user
-        )
-
-        serializer = self.get_serializer(
-            registrations,
-            many=True
-        )
-
-        return Response(serializer.data)
+        registrations = self.get_queryset().filter(student=request.user)
+        return Response(self.get_serializer(registrations, many=True).data)
 
     @action(detail=True, methods=["post"])
     def review(self, request, pk=None):
-        """Allow administrators to approve or reject a registration."""
-
+        """Approve or reject a pending registration; approvals consume capacity."""
         if not self.is_admin():
             return Response(
                 {"detail": "Only administrators can review registrations."},
@@ -68,66 +54,91 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
 
         serializer = RegistrationReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
-        # Find the event first so we can lock it before changing
-        # registration capacity-related information.
-        initial_registration = get_object_or_404(
-            Registration,
-            pk=pk
-        )
+        initial = get_object_or_404(Registration, pk=pk)
 
         with transaction.atomic():
-            from events.models import Event
-
-            Event.objects.select_for_update().get(
-                pk=initial_registration.event_id
-            )
-
+            event = Event.objects.select_for_update().get(pk=initial.event_id)
             registration = get_object_or_404(
-                Registration.objects.select_for_update(),
-                pk=pk
+                Registration.objects.select_for_update(), pk=pk
             )
-
             if registration.status != Registration.Status.PENDING:
                 return Response(
-                    {
-                        "detail": (
-                            "Only pending registrations can be reviewed."
-                        )
-                    },
+                    {"detail": "Only pending registrations can be reviewed."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            registration.status = serializer.validated_data["status"]
-            registration.review_notes = serializer.validated_data.get(
-                "review_notes", ""
-            )
+            new_status = serializer.validated_data["status"]
+            if new_status == Registration.Status.APPROVED:
+                confirmed_count = Registration.objects.filter(
+                    event=event,
+                    status=Registration.Status.APPROVED,
+                ).count()
+                if event.capacity is not None and confirmed_count >= event.capacity:
+                    return Response(
+                        {
+                            "detail": (
+                                "Cannot approve this registration: event capacity "
+                                "has already been reached."
+                            )
+                        },
+                        status=status.HTTP_409_CONFLICT,
+                    )
+
+            registration.status = new_status
+            registration.review_notes = serializer.validated_data.get("review_notes", "")
             registration.reviewed_by = request.user
-            registration.reviewed_at = __import__(
-                "django.utils.timezone",
-                fromlist=["now"]
-            ).now()
-
+            registration.reviewed_at = timezone.now()
             registration.save(
-                update_fields=[
-                    "status",
-                    "review_notes",
-                    "reviewed_by",
-                    "reviewed_at",
-                ]
+                update_fields=["status", "review_notes", "reviewed_by", "reviewed_at"]
             )
-
-            if registration.status == Registration.Status.REJECTED:
-                self.promote_waitlisted(registration.event)
 
         registration = self.get_queryset().get(pk=registration.pk)
+        return Response(RegistrationSerializer(registration).data)
 
+    @action(detail=True, methods=["post"])
+    def admit(self, request, pk=None):
+        """Admit a waitlisted student directly as confirmed, subject to capacity."""
+        if not self.is_admin():
+            return Response(
+                {"detail": "Only administrators can admit waitlisted students."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        initial = get_object_or_404(Registration, pk=pk)
+        with transaction.atomic():
+            event = Event.objects.select_for_update().get(pk=initial.event_id)
+            registration = get_object_or_404(
+                Registration.objects.select_for_update(), pk=pk
+            )
+            if registration.status != Registration.Status.WAITLISTED:
+                return Response(
+                    {"detail": "Only waitlisted registrations can be admitted."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            confirmed_count = Registration.objects.filter(
+                event=event,
+                status=Registration.Status.APPROVED,
+            ).count()
+            if event.capacity is not None and confirmed_count >= event.capacity:
+                return Response(
+                    {"detail": "Cannot admit this student: event capacity has been reached."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            registration.status = Registration.Status.APPROVED
+            registration.reviewed_by = request.user
+            registration.reviewed_at = timezone.now()
+            registration.review_notes = request.data.get("review_notes", "")
+            registration.save(
+                update_fields=["status", "reviewed_by", "reviewed_at", "review_notes"]
+            )
+
+        registration = self.get_queryset().get(pk=registration.pk)
         return Response(RegistrationSerializer(registration).data)
 
     @action(detail=True, methods=["post"])
     def attendance(self, request, pk=None):
-        """Mark or update attendance for an approved registration."""
-
         if not self.is_admin():
             return Response(
                 {"detail": "Only administrators can mark attendance."},
@@ -136,17 +147,10 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
 
         serializer = AttendanceWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
         registration = self.get_object()
-
         if registration.status != Registration.Status.APPROVED:
             return Response(
-                {
-                    "detail": (
-                        "Attendance can only be marked for approved "
-                        "registrations."
-                    )
-                },
+                {"detail": "Attendance can only be marked for approved registrations."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -158,9 +162,7 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
                 "marked_by": request.user,
             },
         )
-
         registration = self.get_queryset().get(pk=registration.pk)
-
         return Response(
             RegistrationSerializer(registration).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
@@ -168,34 +170,21 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
-        """Allow a student to cancel their own registration."""
-
+        """Allow a student to cancel their own registration; never auto-promote."""
         if self.is_admin():
             return Response(
-                {
-                    "detail": (
-                        "Administrators cannot cancel registrations "
-                        "through this endpoint."
-                    )
-                },
+                {"detail": "Administrators cannot cancel registrations through this endpoint."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        initial_registration = self.get_object()
-
+        initial = self.get_object()
         with transaction.atomic():
-            from events.models import Event
-
-            Event.objects.select_for_update().get(
-                pk=initial_registration.event_id
-            )
-
+            Event.objects.select_for_update().get(pk=initial.event_id)
             registration = get_object_or_404(
                 Registration.objects.select_for_update(),
-                pk=initial_registration.pk,
+                pk=initial.pk,
                 student=request.user,
             )
-
             if registration.status not in [
                 Registration.Status.PENDING,
                 Registration.Status.APPROVED,
@@ -205,41 +194,8 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
                     {"detail": "This registration cannot be cancelled."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-
-            freed_seat = registration.status in [
-                Registration.Status.PENDING,
-                Registration.Status.APPROVED,
-            ]
-
             registration.status = Registration.Status.CANCELLED
             registration.save(update_fields=["status"])
 
-            if freed_seat:
-                self.promote_waitlisted(registration.event)
-
         registration = self.get_queryset().get(pk=registration.pk)
-
         return Response(RegistrationSerializer(registration).data)
-
-    @staticmethod
-    def promote_waitlisted(event):
-        """
-        Move the oldest waitlisted registration into PENDING
-        when a seat becomes available.
-
-        The caller must already hold a lock on the event.
-        """
-
-        registration = (
-            Registration.objects.select_for_update()
-            .filter(
-                event=event,
-                status=Registration.Status.WAITLISTED,
-            )
-            .order_by("submitted_at")
-            .first()
-        )
-
-        if registration:
-            registration.status = Registration.Status.PENDING
-            registration.save(update_fields=["status"])
