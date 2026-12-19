@@ -150,3 +150,31 @@ class BadgeAwardSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+
+
+class BadgeAwardReviewSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=[
+            BadgeAward.Status.APPROVED,
+            BadgeAward.Status.REJECTED,
+        ]
+    )
+    review_notes = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+
+
+class BulkBadgeAwardReviewSerializer(BadgeAwardReviewSerializer):
+    award_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        allow_empty=False,
+        max_length=500,
+    )
+
+    def validate_award_ids(self, value):
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("Duplicate award IDs are not allowed.")
+        return value
