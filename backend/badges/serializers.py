@@ -52,6 +52,14 @@ class CertificateTemplateSerializer(serializers.ModelSerializer):
             "id", "created_by", "created_by_email", "created_at", "updated_at",
         ]
 
+    def validate_background_image(self, value):
+        allowed_types = {"image/png", "image/jpeg"}
+        if getattr(value, "content_type", None) not in allowed_types:
+            raise serializers.ValidationError("Upload a PNG or JPG certificate background.")
+        if value.size > 10 * 1024 * 1024:
+            raise serializers.ValidationError("Certificate background must be 10 MB or smaller.")
+        return value
+
     def validate_field_positions(self, value):
         if not isinstance(value, dict):
             raise serializers.ValidationError("Field positions must be a JSON object.")
