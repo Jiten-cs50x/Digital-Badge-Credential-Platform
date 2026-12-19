@@ -279,18 +279,34 @@ class TeamRegistrationApiTests(APITestCase):
             team=team, added_by=self.admin, reason="Approved late addition."
         ).exists())
 
-    def test_admin_cannot_add_member_beyond_team_maximum(self):
-        team = self.prepare_approved_team()
-        extra = User.objects.create_user(
-            email="fourth@example.com", password="testpass123", role=User.Role.STUDENT
-        )
-        response = self.client.post(
-            reverse("team-add-member", kwargs={"pk": team.pk}),
-            {"student_id": extra.pk, "reason": "Extra participant."},
-            format="json",
-        )
-        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
-        self.assertFalse(Registration.objects.filter(event=self.event, student=extra).exists())
+        def test_admin_cannot_add_member_beyond_team_maximum(self):
+            team = self.prepare_approved_team()
+
+            # Fill the third and final team slot.
+            first_addition = self.client.post(
+                reverse("team-add-member", kwargs={"pk": team.pk}),
+                {"student_id": self.third.pk, "reason": "Fill maximum team size."},
+                format="json",
+            )
+            self.assertEqual(first_addition.status_code, status.HTTP_201_CREATED)
+
+            extra = User.objects.create_user(
+                email="fourth@example.com",
+                password="testpass123",
+                role=User.Role.STUDENT,
+            )
+
+            # Fourth member must be rejected.
+            response = self.client.post(
+                reverse("team-add-member", kwargs={"pk": team.pk}),
+                {"student_id": extra.pk, "reason": "Extra participant."},
+                format="json",
+            )
+
+            self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+            self.assertFalse(
+                Registration.objects.filter(event=self.event, student=extra).exists()
+            )
 
     def test_admin_cannot_add_approved_team_member_when_event_is_full(self):
         team = self.prepare_approved_team()
