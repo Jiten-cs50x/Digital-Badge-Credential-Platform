@@ -6,6 +6,8 @@ from .models import (
     Registration,
     Team,
     TeamMembership,
+    TeamMembershipAddition,
+    TeamMembershipSubstitution,
 )
 
 
@@ -143,6 +145,43 @@ class TeamMembershipAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return True
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(TeamMembershipSubstitution)
+class TeamMembershipSubstitutionAdmin(admin.ModelAdmin):
+    list_display = ("team", "original_membership", "replacement_membership", "changed_by", "created_at")
+    list_filter = ("event", "created_at")
+    search_fields = ("team__name", "changed_by__email", "reason")
+    readonly_fields = (
+        "id", "event", "team", "original_membership", "replacement_membership",
+        "changed_by", "reason", "created_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(TeamMembershipAddition)
+class TeamMembershipAdditionAdmin(admin.ModelAdmin):
+    list_display = ("team", "membership", "added_by", "created_at")
+    list_filter = ("event", "created_at")
+    search_fields = ("team__name", "added_by__email", "reason")
+    readonly_fields = ("id", "event", "team", "membership", "added_by", "reason", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
     def has_delete_permission(self, request, obj=None):
         return False
