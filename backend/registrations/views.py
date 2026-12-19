@@ -29,9 +29,14 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
         queryset = Registration.objects.select_related(
             "event", "student", "reviewed_by", "attendance", "attendance__marked_by"
         )
-        if self.is_admin():
-            return queryset
-        return queryset.filter(student=self.request.user)
+        if not self.is_admin():
+            queryset = queryset.filter(student=self.request.user)
+
+        status_filter = self.request.query_params.get("status")
+        if status_filter in Registration.Status.values:
+            queryset = queryset.filter(status=status_filter)
+
+        return queryset
 
     @action(detail=False, methods=["get"])
     def me(self, request):
