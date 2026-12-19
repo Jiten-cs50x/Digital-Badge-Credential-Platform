@@ -826,3 +826,155 @@ def test_downloaded_certificate_qr_points_to_public_verification(
     assert response.content.startswith(b"%PDF")
     assert captured["data"].endswith(verification_path)
     assert str(credential.public_id) in captured["data"]
+
+
+
+def test_admin_can_revoke_credential_and_public_verification_reflects_it(
+    api_client, admin, student, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    credential = Credential.objects.create(
+        badge_award=award,
+        snapshot={"student_name": "Test Student"},
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        reverse("credential-revoke", kwargs={"credential_id": credential.pk}),
+        {"reason": "Credential was issued in error."},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    credential.refresh_from_db()
+    assert credential.is_revoked is True
+    assert credential.revoked_at is not None
+    assert credential.revoked_by == admin
+    assert credential.revocation_reason == "Credential was issued in error."
+    assert response.data["is_revoked"] is True
+
+    verification = api_client.get(
+        reverse(
+            "public-credential-verification",
+            kwargs={"public_id": credential.public_id},
+        )
+    )
+    assert verification.status_code == status.HTTP_200_OK
+    assert verification.data["is_revoked"] is True
+    assert verification.data["is_valid"] is False
+
+
+def test_student_cannot_revoke_credential(api_client, student, admin, event):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    credential = Credential.objects.create(badge_award=award)
+    api_client.force_authenticate(user=student)
+
+    response = api_client.post(
+        reverse("credential-revoke", kwargs={"credential_id": credential.pk}),
+        {"reason": "Not authorized."},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    credential.refresh_from_db()
+    assert credential.is_revoked is False
+
+
+def test_unauthenticated_user_cannot_revoke_credential(
+    api_client, student, admin, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    credential = Credential.objects.create(badge_award=award)
+
+    response = api_client.post(
+        reverse("credential-revoke", kwargs={"credential_id": credential.pk}),
+        {"reason": "No authentication."},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    credential.refresh_from_db()
+    assert credential.is_revoked is False
+
+
+def test_credential_revocation_requires_a_nonblank_reason(
+    api_client, admin, student, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    credential = Credential.objects.create(badge_award=award)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        reverse("credential-revoke", kwargs={"credential_id": credential.pk}),
+        {"reason": "   "},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    credential.refresh_from_db()
+    assert credential.is_revoked is False
+    assert credential.revoked_at is None
+
+
+def test_credential_cannot_be_revoked_twice(
+    api_client, admin, student, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    credential = Credential.objects.create(
+        badge_award=award,
+        is_revoked=True,
+        revoked_at=timezone.now(),
+        revoked_by=admin,
+        revocation_reason="Original reason.",
+    )
+    original_revoked_at = credential.revoked_at
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        reverse("credential-revoke", kwargs={"credential_id": credential.pk}),
+        {"reason": "Attempt to overwrite reason."},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    credential.refresh_from_db()
+    assert credential.revocation_reason == "Original reason."
+    assert credential.revoked_at == original_revoked_at
+
+
+def test_revoking_unknown_credential_returns_404(api_client, admin):
+    from uuid import uuid4
+
+    api_client.force_authenticate(user=admin)
+    response = api_client.post(
+        reverse("credential-revoke", kwargs={"credential_id": uuid4()}),
+        {"reason": "Unknown credential."},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
