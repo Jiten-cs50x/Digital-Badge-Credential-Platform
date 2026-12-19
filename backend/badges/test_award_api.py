@@ -1,4 +1,7 @@
+from uuid import uuid4
+
 import pytest
+from django.utils import timezone
 from django.urls import reverse
 from rest_framework import status
 
@@ -514,7 +517,7 @@ def test_admin_can_issue_credential_for_approved_award(
     assert response.data["public_id"] == str(credential.public_id)
     assert credential.snapshot["badge_name"] == "Outstanding Contributor"
     assert credential.snapshot["event_title"] == event.title
-    assert credential.snapshot["student_name"] == student.get_full_name().strip() or "Student"
+    assert credential.snapshot["student_name"] == (student.get_full_name().strip() or "Student")
     assert credential.snapshot["issued_at"] == credential.issued_at.isoformat()
 
 
@@ -648,7 +651,7 @@ def test_public_verification_identifies_revoked_credential(
     credential = Credential.objects.create(
         badge_award=award,
         is_revoked=True,
-        revoked_at=__import__("django.utils.timezone", fromlist=["now"]).now(),
+        revoked_at=timezone.now(),
         revoked_by=admin,
         revocation_reason="Issued in error.",
     )
@@ -666,8 +669,6 @@ def test_public_verification_identifies_revoked_credential(
 
 
 def test_public_verification_returns_404_for_unknown_identifier(api_client):
-    from uuid import uuid4
-
     response = api_client.get(
         reverse("public-credential-verification", kwargs={"public_id": uuid4()})
     )
