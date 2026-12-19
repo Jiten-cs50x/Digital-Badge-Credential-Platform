@@ -1,11 +1,14 @@
+from io import BytesIO
 from uuid import uuid4
 
 import pytest
+from PIL import Image
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from django.urls import reverse
 from rest_framework import status
 
-from badges.models import BadgeAward, BadgeTemplate, Credential, EventBadge
+from badges.models import BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge
 from registrations.models import Attendance, Registration
 
 pytestmark = pytest.mark.django_db
@@ -682,3 +685,102 @@ def test_public_verification_returns_404_for_unknown_identifier(api_client):
     )
 
     assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+def make_certificate_background():
+    buffer = BytesIO()
+    Image.new("RGB", (1200, 800), "white").save(buffer, format="PNG")
+    return SimpleUploadedFile(
+        "background.png", buffer.getvalue(), content_type="image/png"
+    )
+
+
+def test_student_can_download_pdf_certificate_from_assigned_template(
+    api_client, admin, student, event
+):
+    event_badge = make_event_badge(event, admin)
+    certificate_template = CertificateTemplate.objects.create(
+        name="Downloadable Certificate",
+        created_by=admin,
+        background_image=make_certificate_background(),
+        field_positions={
+            "student_name": {"x": 50, "y": 48, "font_size": 32},
+            "event_title": {"x": 50, "y": 65, "font_size": 20},
+        },
+    )
+    event_badge.certificate_template = certificate_template
+    event_badge.save(update_fields=["certificate_template"])
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    credential = Credential.objects.create(
+        badge_award=award,
+        snapshot={
+            "student_name": "Certificate Student",
+            "event_title": event.title,
+            "badge_name": "Participation",
+        },
+    )
+    api_client.force_authenticate(user=student)
+
+    response = api_client.get(
+        reverse("my-certificate-download", kwargs={"credential_id": credential.pk})
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response["Content-Type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF")
+
+
+def test_student_cannot_download_another_students_certificate(
+    api_client, admin, student, another_student, event
+):
+    event_badge = make_event_badge(event, admin)
+    certificate_template = CertificateTemplate.objects.create(
+        name="Private Certificate",
+        created_by=admin,
+        background_image=make_certificate_background(),
+    )
+    event_badge.certificate_template = certificate_template
+    event_badge.save(update_fields=["certificate_template"])
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=another_student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    credential = Credential.objects.create(badge_award=award)
+    api_client.force_authenticate(user=student)
+
+    response = api_client.get(
+        reverse("my-certificate-download", kwargs={"credential_id": credential.pk})
+    )
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_revoked_credential_certificate_download_is_blocked(
+    api_client, admin, student, event
+):
+    event_badge = make_event_badge(event, admin)
+    certificate_template = CertificateTemplate.objects.create(
+        name="Revocation Test Certificate",
+        created_by=admin,
+        background_image=make_certificate_background(),
+    )
+    event_badge.certificate_template = certificate_template
+    event_badge.save(update_fields=["certificate_template"])
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    credential = Credential.objects.create(badge_award=award, is_revoked=True)
+    api_client.force_authenticate(user=student)
+
+    response = api_client.get(
+        reverse("my-certificate-download", kwargs={"credential_id": credential.pk})
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
