@@ -51,3 +51,14 @@ class EventCapacityTests(APITestCase):
         self.client.force_authenticate(self.student)
         response = self.client.post(reverse("event-register", kwargs={"slug": self.event.slug}), {"answers": {}}, format="json")
         self.assertEqual(response.status_code, 201)
+
+    def test_zero_capacity_blocks_new_registration(self):
+        self.event.capacity = 0
+        self.event.save(update_fields=["capacity"])
+        self.client.force_authenticate(self.student)
+        response = self.client.post(
+            reverse("event-register", kwargs={"slug": self.event.slug}),
+            {"answers": {}},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 409)
