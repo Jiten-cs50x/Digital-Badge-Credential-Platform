@@ -7,6 +7,7 @@ from .views import (
     CredentialIssueView,
     CertificateTemplateListCreateView,
     CertificateTemplateDetailView,
+    CertificateTemplatePreviewView,
     MyCertificateDownloadView,
     MyCredentialListView,
     PublicCredentialVerificationView,
@@ -23,6 +24,11 @@ urlpatterns = [
         "certificate-templates/",
         CertificateTemplateListCreateView.as_view(),
         name="certificate-template-list",
+    ),
+    path(
+        "certificate-templates/<uuid:pk>/preview/",
+        CertificateTemplatePreviewView.as_view(),
+        name="certificate-template-preview",
     ),
     path(
         "certificate-templates/<uuid:pk>/",
