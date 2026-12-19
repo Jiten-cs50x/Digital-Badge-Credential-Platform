@@ -1,4 +1,5 @@
 import django.db.models.deletion
+import uuid
 from django.conf import settings
 from django.db import migrations, models
 
@@ -14,7 +15,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="EventScheduleHistory",
             fields=[
-                ("id", models.UUIDField(primary_key=True, serialize=False, editable=False)),
+                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
                 ("previous_starts_at", models.DateTimeField()),
                 ("previous_ends_at", models.DateTimeField()),
                 ("new_starts_at", models.DateTimeField()),
@@ -25,16 +26,8 @@ class Migration(migrations.Migration):
                 ("new_registration_closes_at", models.DateTimeField()),
                 ("reason", models.TextField()),
                 ("changed_at", models.DateTimeField(auto_now_add=True)),
-                ("changed_by", models.ForeignKey(
-                    on_delete=django.db.models.deletion.PROTECT,
-                    related_name="event_schedule_changes",
-                    to=settings.AUTH_USER_MODEL,
-                )),
-                ("event", models.ForeignKey(
-                    on_delete=django.db.models.deletion.CASCADE,
-                    related_name="schedule_history",
-                    to="events.event",
-                )),
+                ("changed_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="event_schedule_changes", to=settings.AUTH_USER_MODEL)),
+                ("event", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="schedule_history", to="events.event")),
             ],
             options={"ordering": ["-changed_at"]},
         ),
