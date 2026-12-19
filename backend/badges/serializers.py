@@ -70,13 +70,3 @@ class EventBadgeSerializer(serializers.ModelSerializer):
             )
         return value
 
-    def validate(self, attrs):
-        template = attrs.get(
-            "badge_template",
-            self.instance.badge_template if self.instance else None,
-        )
-        if template and not template.is_active:
-            raise serializers.ValidationError({
-                "badge_template": "An inactive badge template cannot be assigned."
-            })
-        return attrs
