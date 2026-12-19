@@ -179,3 +179,7 @@ class TeamMemberChangeSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 "An active student account with this ID does not exist."
             )
+
+
+class TeamMemberSubstitutionSerializer(TeamMemberChangeSerializer):
+    original_membership_id = serializers.UUIDField()
