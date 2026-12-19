@@ -5,7 +5,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from registrations.models import Registration
+from registrations.models import Registration, TeamMembership
 from registrations.serializers import (
     AdminWaitlistCreateSerializer,
     RegistrationCreateSerializer,
@@ -77,6 +77,15 @@ class EventViewSet(viewsets.ModelViewSet):
                     {"detail": "You have already registered for this event."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            if TeamMembership.objects.filter(
+                team__event=event,
+                student=request.user,
+                status__in=[TeamMembership.Status.INVITED, TeamMembership.Status.ACCEPTED],
+            ).exists():
+                return Response(
+                    {"detail": "You already belong to or have an invitation for a team in this event."},
+                    status=status.HTTP_409_CONFLICT,
+                )
 
             confirmed_count = Registration.objects.filter(
                 event=event,
@@ -137,6 +146,15 @@ class EventViewSet(viewsets.ModelViewSet):
                 return Response(
                     {"detail": "This student already has a registration for this event."},
                     status=status.HTTP_400_BAD_REQUEST,
+                )
+            if TeamMembership.objects.filter(
+                team__event=event,
+                student=student,
+                status__in=[TeamMembership.Status.INVITED, TeamMembership.Status.ACCEPTED],
+            ).exists():
+                return Response(
+                    {"detail": "This student already belongs to or has an invitation for a team in this event."},
+                    status=status.HTTP_409_CONFLICT,
                 )
 
             registration = Registration.objects.create(
