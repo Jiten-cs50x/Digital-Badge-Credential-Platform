@@ -190,3 +190,116 @@ class TeamRegistrationApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+    def prepare_approved_team(self):
+        team = self.create_team()
+        self.invite(team, self.member)
+        self.client.force_authenticate(self.member)
+        accepted = self.client.post(
+            reverse("team-respond", kwargs={"pk": team.pk}),
+            {"decision": "ACCEPT"}, format="json",
+        )
+        self.assertEqual(accepted.status_code, status.HTTP_200_OK)
+        self.client.force_authenticate(self.leader)
+        submitted = self.client.post(
+            reverse("team-submit", kwargs={"pk": team.pk}), {}, format="json"
+        )
+        self.assertEqual(submitted.status_code, status.HTTP_200_OK)
+        self.client.force_authenticate(self.admin)
+        approved = self.client.post(
+            reverse("team-review", kwargs={"pk": team.pk}),
+            {"status": Team.Status.APPROVED}, format="json",
+        )
+        self.assertEqual(approved.status_code, status.HTTP_200_OK)
+        return team
+
+    def test_admin_can_substitute_member_of_approved_team_and_preserve_slot(self):
+        from registrations.models import TeamMembershipSubstitution
+
+        team = self.prepare_approved_team()
+        original = TeamMembership.objects.get(team=team, student=self.member)
+        replacement_student = self.third
+        response = self.client.post(
+            reverse("team-substitute-member", kwargs={"pk": team.pk}),
+            {
+                "original_membership_id": str(original.pk),
+                "student_id": replacement_student.pk,
+                "reason": "Original member unavailable on event day.",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        original.refresh_from_db()
+        self.assertEqual(original.status, TeamMembership.Status.REPLACED)
+        replacement = TeamMembership.objects.get(team=team, student=replacement_student)
+        self.assertEqual(replacement.status, TeamMembership.Status.ACCEPTED)
+        self.assertTrue(Registration.objects.filter(
+            event=self.event, student=replacement_student, status=Registration.Status.APPROVED
+        ).exists())
+        old_registration = Registration.objects.get(event=self.event, student=self.member)
+        self.assertEqual(old_registration.status, Registration.Status.REPLACED)
+        self.assertEqual(
+            Registration.objects.filter(event=self.event, status=Registration.Status.APPROVED).count(),
+            2,
+        )
+        self.assertTrue(TeamMembershipSubstitution.objects.filter(
+            original_membership=original, replacement_membership=replacement,
+            changed_by=self.admin,
+        ).exists())
+
+    def test_non_admin_cannot_substitute_team_member(self):
+        team = self.prepare_approved_team()
+        original = TeamMembership.objects.get(team=team, student=self.member)
+        self.client.force_authenticate(self.leader)
+        response = self.client.post(
+            reverse("team-substitute-member", kwargs={"pk": team.pk}),
+            {
+                "original_membership_id": str(original.pk),
+                "student_id": self.third.pk,
+                "reason": "Replacement.",
+            }, format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_admin_can_add_member_to_approved_team_with_capacity_and_audit(self):
+        from registrations.models import TeamMembershipAddition
+
+        team = self.prepare_approved_team()
+        response = self.client.post(
+            reverse("team-add-member", kwargs={"pk": team.pk}),
+            {"student_id": self.third.pk, "reason": "Approved late addition."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(Registration.objects.filter(
+            event=self.event, student=self.third, status=Registration.Status.APPROVED
+        ).exists())
+        self.assertTrue(TeamMembershipAddition.objects.filter(
+            team=team, added_by=self.admin, reason="Approved late addition."
+        ).exists())
+
+    def test_admin_cannot_add_member_beyond_team_maximum(self):
+        team = self.prepare_approved_team()
+        extra = User.objects.create_user(
+            email="fourth@example.com", password="testpass123", role=User.Role.STUDENT
+        )
+        response = self.client.post(
+            reverse("team-add-member", kwargs={"pk": team.pk}),
+            {"student_id": extra.pk, "reason": "Extra participant."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertFalse(Registration.objects.filter(event=self.event, student=extra).exists())
+
+    def test_admin_cannot_add_approved_team_member_when_event_is_full(self):
+        team = self.prepare_approved_team()
+        self.event.capacity = 2
+        self.event.save(update_fields=["capacity"])
+        response = self.client.post(
+            reverse("team-add-member", kwargs={"pk": team.pk}),
+            {"student_id": self.third.pk, "reason": "Extra participant."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertFalse(Registration.objects.filter(event=self.event, student=self.third).exists())
