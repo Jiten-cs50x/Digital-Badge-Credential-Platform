@@ -23,6 +23,7 @@ from .serializers import (
     RegistrationSerializer,
     TeamCreateSerializer,
     TeamInviteSerializer,
+    TeamMembershipSerializer,
     TeamReviewSerializer,
     TeamSerializer,
 )
