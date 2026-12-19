@@ -13,6 +13,7 @@ jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 packaging==26.4
 Pillow>=10.0,<13
+qrcode[pil]>=7.4,<9
 pluggy==1.7.0
 psycopg==3.3.9
 psycopg-binary==3.3.9
