@@ -99,16 +99,9 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
                 )
 
             original_status = original.status
-            now = timezone.now()
-            original.status = Registration.Status.REPLACED
-            original.review_notes = (
-                f"{original.review_notes}\nReplaced by an administrator: {reason}"
-            ).strip()
-            original.save(update_fields=["status", "review_notes"])
-
             try:
-                # A nested savepoint lets us handle a uniqueness race without
-                # leaving the surrounding event transaction unusable.
+                # Create the replacement first. If a concurrent request wins the
+                # unique event/student constraint, the original remains untouched.
                 with transaction.atomic():
                     replacement = Registration.objects.create(
                         event=event,
@@ -127,6 +120,12 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
                     {"detail": "The substitute already has a registration for this event."},
                     status=status.HTTP_409_CONFLICT,
                 )
+
+            original.status = Registration.Status.REPLACED
+            original.review_notes = (
+                f"{original.review_notes}\nReplaced by an administrator: {reason}"
+            ).strip()
+            original.save(update_fields=["status", "review_notes"])
 
             substitution = ParticipantSubstitution.objects.create(
                 event=event,
