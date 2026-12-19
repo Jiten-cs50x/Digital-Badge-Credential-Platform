@@ -1,6 +1,7 @@
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.urls import reverse
 from django.http import HttpResponse
 from rest_framework import generics, permissions, status
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -24,7 +25,7 @@ from .serializers import (
     CredentialSerializer,
     PublicCredentialVerificationSerializer,
 )
-from .services import issue_credential, render_certificate_pdf
+from .services import issue_credential, render_certificate_pdf, render_credential_certificate_pdf
 
 
 class BadgeTemplateListCreateView(generics.ListCreateAPIView):
@@ -355,6 +356,32 @@ class CertificateTemplateDetailView(generics.RetrieveUpdateAPIView):
     http_method_names = ["get", "patch", "head", "options"]
 
 
+class CertificateTemplatePreviewView(APIView):
+    """Render a sample PDF so admins can check a template before assigning it."""
+
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+
+    def get(self, request, pk):
+        template = get_object_or_404(CertificateTemplate, pk=pk)
+        sample_values = {
+            "student_name": "Sample Student",
+            "event_title": "Sample Event",
+            "badge_name": "Sample Achievement",
+            "issued_at": timezone.localtime().strftime("%d %B %Y"),
+            "credential_id": "PREVIEW-CREDENTIAL",
+        }
+        pdf_content = render_certificate_pdf(
+            template,
+            sample_values,
+            verification_url="PREVIEW ONLY - this QR code is not a real credential",
+        )
+        response = HttpResponse(pdf_content, content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'inline; filename="certificate-preview-{template.pk}.pdf"'
+        )
+        return response
+
+
 class MyCertificateDownloadView(APIView):
     """Download a PDF generated from the template assigned to the student's award."""
 
@@ -376,7 +403,13 @@ class MyCertificateDownloadView(APIView):
                 "detail": "No certificate template is assigned to this credential."
             })
 
-        pdf_content = render_certificate_pdf(credential)
+        verification_url = request.build_absolute_uri(
+            reverse(
+                "public-credential-verification",
+                kwargs={"public_id": credential.public_id},
+            )
+        )
+        pdf_content = render_credential_certificate_pdf(credential, verification_url)
         response = HttpResponse(pdf_content, content_type="application/pdf")
         response["Content-Disposition"] = (
             f'attachment; filename="certificate-{credential.public_id}.pdf"'
