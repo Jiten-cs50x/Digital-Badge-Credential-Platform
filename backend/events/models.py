@@ -98,3 +98,39 @@ class Event(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class EventScheduleHistory(models.Model):
+    """Immutable audit snapshot for every event schedule change."""
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+    event = models.ForeignKey(
+        Event,
+        on_delete=models.CASCADE,
+        related_name="schedule_history",
+    )
+    previous_starts_at = models.DateTimeField()
+    previous_ends_at = models.DateTimeField()
+    new_starts_at = models.DateTimeField()
+    new_ends_at = models.DateTimeField()
+    previous_registration_opens_at = models.DateTimeField()
+    previous_registration_closes_at = models.DateTimeField()
+    new_registration_opens_at = models.DateTimeField()
+    new_registration_closes_at = models.DateTimeField()
+    reason = models.TextField()
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="event_schedule_changes",
+    )
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-changed_at"]
+
+    def __str__(self):
+        return f"Schedule change for {self.event.title} at {self.changed_at}"
