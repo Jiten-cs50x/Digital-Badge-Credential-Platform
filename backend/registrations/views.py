@@ -14,6 +14,7 @@ from .models import (
     Registration,
     Team,
     TeamMembership,
+    TeamMembershipSubstitution,
 )
 from .serializers import (
     AttendanceWriteSerializer,
@@ -23,6 +24,7 @@ from .serializers import (
     RegistrationSerializer,
     TeamCreateSerializer,
     TeamInviteSerializer,
+    TeamMemberChangeSerializer,
     TeamMembershipSerializer,
     TeamReviewSerializer,
     TeamSerializer,
@@ -290,6 +292,117 @@ class TeamViewSet(viewsets.ModelViewSet):
                 )
             except IntegrityError:
                 return Response({"detail": "This student has already been invited."}, status=409)
+        return Response(TeamMembershipSerializer(membership).data, status=201)
+
+
+    @action(detail=True, methods=["post"])
+    def substitute_member(self, request, pk=None):
+        """Replace an accepted team member without consuming another team/event slot."""
+        if not is_platform_admin(request.user):
+            return Response({"detail": "Only administrators can substitute team members."}, status=403)
+        serializer = TeamMemberChangeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        replacement_student = serializer.validated_data["student_id"]
+        reason = serializer.validated_data["reason"]
+        initial = get_object_or_404(Team, pk=pk)
+        with transaction.atomic():
+            event = Event.objects.select_for_update().get(pk=initial.event_id)
+            team = get_object_or_404(Team.objects.select_for_update(), pk=pk)
+            if team.status not in [Team.Status.PENDING, Team.Status.APPROVED]:
+                return Response({"detail": "Only pending or approved teams can have members substituted."}, status=400)
+            original = get_object_or_404(
+                TeamMembership.objects.select_for_update().select_related("student"),
+                team=team, status=TeamMembership.Status.ACCEPTED,
+            ) if request.data.get("original_membership_id") is None else get_object_or_404(
+                TeamMembership.objects.select_for_update().select_related("student"),
+                pk=request.data.get("original_membership_id"), team=team,
+                status=TeamMembership.Status.ACCEPTED,
+            )
+            if original.student_id == replacement_student.pk:
+                return Response({"detail": "A member cannot replace themselves."}, status=400)
+            if TeamMembership.objects.filter(
+                team__event=event, student=replacement_student,
+                status__in=[TeamMembership.Status.INVITED, TeamMembership.Status.ACCEPTED],
+            ).exists() or Registration.objects.filter(event=event, student=replacement_student).exists():
+                return Response({"detail": "The substitute already has an active team membership or registration for this event."}, status=409)
+            replacement = TeamMembership.objects.create(
+                team=team, student=replacement_student, role=TeamMembership.Role.MEMBER,
+                status=TeamMembership.Status.ACCEPTED, invited_by=request.user,
+                responded_at=timezone.now(),
+            )
+            original.status = TeamMembership.Status.REPLACED
+            original.save(update_fields=["status", "updated_at"])
+            if team.status == Team.Status.APPROVED:
+                original_registration = get_object_or_404(
+                    Registration.objects.select_for_update(), event=event, student=original.student,
+                    status=Registration.Status.APPROVED,
+                )
+                replacement_registration = Registration.objects.create(
+                    event=event, student=replacement_student,
+                    status=Registration.Status.APPROVED, reviewed_by=request.user,
+                    reviewed_at=timezone.now(),
+                    review_notes=f"Team substitution for {original.student.email}. Reason: {reason}",
+                )
+                original_registration.status = Registration.Status.REPLACED
+                original_registration.review_notes = (
+                    f"{original_registration.review_notes}\nTeam member replaced: {reason}"
+                ).strip()
+                original_registration.save(update_fields=["status", "review_notes"])
+            audit = TeamMembershipSubstitution.objects.create(
+                event=event, team=team, original_membership=original,
+                replacement_membership=replacement, changed_by=request.user, reason=reason,
+            )
+        return Response({
+            "id": str(audit.pk), "team": str(team.pk), "reason": reason,
+            "changed_by": request.user.email, "created_at": audit.created_at,
+            "original_membership": TeamMembershipSerializer(original).data,
+            "replacement_membership": TeamMembershipSerializer(replacement).data,
+        }, status=201)
+
+    @action(detail=True, methods=["post"])
+    def add_member(self, request, pk=None):
+        """Add an extra accepted participant, consuming a new team/event slot."""
+        if not is_platform_admin(request.user):
+            return Response({"detail": "Only administrators can add team members."}, status=403)
+        serializer = TeamMemberChangeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        student = serializer.validated_data["student_id"]
+        reason = serializer.validated_data["reason"]
+        initial = get_object_or_404(Team, pk=pk)
+        with transaction.atomic():
+            event = Event.objects.select_for_update().get(pk=initial.event_id)
+            team = get_object_or_404(Team.objects.select_for_update(), pk=pk)
+            if team.status not in [Team.Status.DRAFT, Team.Status.PENDING, Team.Status.APPROVED]:
+                return Response({"detail": "Members cannot be added to a rejected team."}, status=400)
+            if not event.team_registration_enabled:
+                return Response({"detail": "Team registration is disabled for this event."}, status=400)
+            occupied = team.memberships.filter(
+                status__in=[TeamMembership.Status.ACCEPTED, TeamMembership.Status.INVITED]
+            ).count()
+            if occupied >= event.max_team_size:
+                return Response({"detail": "Adding this member would exceed the maximum team size."}, status=409)
+            if Registration.objects.filter(event=event, student=student).exists() or TeamMembership.objects.filter(
+                team__event=event, student=student,
+                status__in=[TeamMembership.Status.INVITED, TeamMembership.Status.ACCEPTED],
+            ).exists():
+                return Response({"detail": "This student already has a registration or team membership for this event."}, status=409)
+            if team.status == Team.Status.APPROVED:
+                confirmed = Registration.objects.filter(
+                    event=event, status=Registration.Status.APPROVED
+                ).count()
+                if event.capacity is not None and confirmed >= event.capacity:
+                    return Response({"detail": "Adding this member would exceed event capacity."}, status=409)
+            membership = TeamMembership.objects.create(
+                team=team, student=student, role=TeamMembership.Role.MEMBER,
+                status=TeamMembership.Status.ACCEPTED, invited_by=request.user,
+                responded_at=timezone.now(),
+            )
+            if team.status == Team.Status.APPROVED:
+                Registration.objects.create(
+                    event=event, student=student, status=Registration.Status.APPROVED,
+                    reviewed_by=request.user, reviewed_at=timezone.now(),
+                    review_notes=f"Admin-added to team {team.name}. Reason: {reason}",
+                )
         return Response(TeamMembershipSerializer(membership).data, status=201)
 
     @action(detail=True, methods=["post"])
