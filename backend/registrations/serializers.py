@@ -16,7 +16,7 @@ class RegistrationCreateSerializer(serializers.Serializer):
 
 
 class AdminWaitlistCreateSerializer(serializers.Serializer):
-    student_id = serializers.UUIDField()
+    student_id = serializers.IntegerField(min_value=1)
     answers = serializers.JSONField(required=False, default=dict)
     review_notes = serializers.CharField(required=False, allow_blank=True, default="")
 
