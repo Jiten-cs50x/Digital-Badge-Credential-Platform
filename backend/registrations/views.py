@@ -8,14 +8,36 @@ from rest_framework.response import Response
 
 from accounts.models import User
 from events.models import Event
-from .models import Attendance, ParticipantSubstitution, Registration
+from .models import (
+    Attendance,
+    ParticipantSubstitution,
+    Registration,
+    Team,
+    TeamMembership,
+)
 from .serializers import (
     AttendanceWriteSerializer,
     ParticipantSubstitutionCreateSerializer,
     RegistrationAdmitSerializer,
     RegistrationReviewSerializer,
     RegistrationSerializer,
+    TeamCreateSerializer,
+    TeamInviteSerializer,
+    TeamReviewSerializer,
+    TeamSerializer,
 )
+
+
+def is_platform_admin(user):
+    return user.is_authenticated and user.role in [User.Role.SUPER_ADMIN, User.Role.ADMIN]
+
+
+def event_registration_is_open(event, now=None):
+    now = now or timezone.now()
+    return (
+        event.status == Event.Status.PUBLISHED
+        and event.registration_opens_at <= now <= event.registration_closes_at
+    )
 
 
 class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
@@ -26,7 +48,7 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
     http_method_names = ["get", "post", "head", "options"]
 
     def is_admin(self):
-        return self.request.user.role in ["SUPER_ADMIN", "ADMIN"]
+        return is_platform_admin(self.request.user)
 
     def get_queryset(self):
         queryset = Registration.objects.select_related(
@@ -34,11 +56,9 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
         )
         if not self.is_admin():
             queryset = queryset.filter(student=self.request.user)
-
         status_filter = self.request.query_params.get("status")
         if status_filter in Registration.Status.values:
             queryset = queryset.filter(status=status_filter)
-
         return queryset
 
     @action(detail=False, methods=["get"])
@@ -48,213 +68,114 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=["post"])
     def substitute(self, request, pk=None):
-        """Replace a registered participant while preserving both registration records.
-
-        The replacement inherits the original registration's workflow status and
-        answers. Attendance is deliberately not copied: the substitute's attendance
-        must be recorded separately.
-        """
         if not self.is_admin():
-            return Response(
-                {"detail": "Only administrators can substitute participants."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
+            return Response({"detail": "Only administrators can substitute participants."}, status=403)
         serializer = ParticipantSubstitutionCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         replacement_student = serializer.validated_data["student_id"]
         reason = serializer.validated_data["reason"]
         initial = get_object_or_404(Registration, pk=pk)
-
         with transaction.atomic():
             event = Event.objects.select_for_update().get(pk=initial.event_id)
             original = get_object_or_404(
                 Registration.objects.select_for_update().select_related("student"),
-                pk=pk,
-                event=event,
+                pk=pk, event=event,
             )
-
             if original.status not in [
-                Registration.Status.PENDING,
-                Registration.Status.APPROVED,
+                Registration.Status.PENDING, Registration.Status.APPROVED,
                 Registration.Status.WAITLISTED,
             ]:
-                return Response(
-                    {"detail": "Only pending, approved, or waitlisted registrations can be replaced."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
+                return Response({"detail": "Only pending, approved, or waitlisted registrations can be replaced."}, status=400)
             if original.student_id == replacement_student.pk:
-                return Response(
-                    {"detail": "A participant cannot replace themselves."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            if Registration.objects.filter(
-                event=event, student=replacement_student
+                return Response({"detail": "A participant cannot replace themselves."}, status=400)
+            if Registration.objects.filter(event=event, student=replacement_student).exists():
+                return Response({"detail": "The substitute already has a registration for this event."}, status=409)
+            if TeamMembership.objects.filter(
+                team__event=event, student=replacement_student,
+                status__in=[TeamMembership.Status.INVITED, TeamMembership.Status.ACCEPTED],
             ).exists():
-                return Response(
-                    {"detail": "The substitute already has a registration for this event."},
-                    status=status.HTTP_409_CONFLICT,
-                )
-
-            original_status = original.status
+                return Response({"detail": "The substitute already belongs to a team for this event."}, status=409)
             try:
-                # Create the replacement first. If a concurrent request wins the
-                # unique event/student constraint, the original remains untouched.
                 with transaction.atomic():
                     replacement = Registration.objects.create(
-                        event=event,
-                        student=replacement_student,
-                        answers=original.answers,
-                        status=original_status,
-                        reviewed_by=original.reviewed_by,
+                        event=event, student=replacement_student, answers=original.answers,
+                        status=original.status, reviewed_by=original.reviewed_by,
                         reviewed_at=original.reviewed_at,
-                        review_notes=(
-                            f"Substituted for {original.student.email}. "
-                            f"Reason: {reason}"
-                        ),
+                        review_notes=f"Substituted for {original.student.email}. Reason: {reason}",
                     )
             except IntegrityError:
-                return Response(
-                    {"detail": "The substitute already has a registration for this event."},
-                    status=status.HTTP_409_CONFLICT,
-                )
-
+                return Response({"detail": "The substitute already has a registration for this event."}, status=409)
             original.status = Registration.Status.REPLACED
-            original.review_notes = (
-                f"{original.review_notes}\nReplaced by an administrator: {reason}"
-            ).strip()
+            original.review_notes = f"{original.review_notes}\nReplaced by an administrator: {reason}".strip()
             original.save(update_fields=["status", "review_notes"])
-
             substitution = ParticipantSubstitution.objects.create(
-                event=event,
-                original_registration=original,
-                replacement_registration=replacement,
-                changed_by=request.user,
-                reason=reason,
+                event=event, original_registration=original,
+                replacement_registration=replacement, changed_by=request.user, reason=reason,
             )
-
-        return Response(
-            {
-                "id": str(substitution.pk),
-                "event": str(event.pk),
-                "reason": substitution.reason,
-                "changed_by": request.user.email,
-                "created_at": substitution.created_at,
-                "original_registration": RegistrationSerializer(original).data,
-                "replacement_registration": RegistrationSerializer(replacement).data,
-            },
-            status=status.HTTP_201_CREATED,
-        )
+        return Response({
+            "id": str(substitution.pk), "event": str(event.pk), "reason": substitution.reason,
+            "changed_by": request.user.email, "created_at": substitution.created_at,
+            "original_registration": RegistrationSerializer(original).data,
+            "replacement_registration": RegistrationSerializer(replacement).data,
+        }, status=201)
 
     @action(detail=True, methods=["post"])
     def review(self, request, pk=None):
-        """Approve or reject a pending registration; approvals consume capacity."""
         if not self.is_admin():
-            return Response(
-                {"detail": "Only administrators can review registrations."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
+            return Response({"detail": "Only administrators can review registrations."}, status=403)
         serializer = RegistrationReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         initial = get_object_or_404(Registration, pk=pk)
-
         with transaction.atomic():
             event = Event.objects.select_for_update().get(pk=initial.event_id)
-            registration = get_object_or_404(
-                Registration.objects.select_for_update(), pk=pk
-            )
+            registration = get_object_or_404(Registration.objects.select_for_update(), pk=pk)
             if registration.status != Registration.Status.PENDING:
-                return Response(
-                    {"detail": "Only pending registrations can be reviewed."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
+                return Response({"detail": "Only pending registrations can be reviewed."}, status=400)
             new_status = serializer.validated_data["status"]
             if new_status == Registration.Status.APPROVED:
-                confirmed_count = Registration.objects.filter(
-                    event=event, status=Registration.Status.APPROVED
-                ).count()
-                if event.capacity is not None and confirmed_count >= event.capacity:
-                    return Response(
-                        {"detail": "Cannot approve this registration: event capacity has already been reached."},
-                        status=status.HTTP_409_CONFLICT,
-                    )
-
+                count = Registration.objects.filter(event=event, status=Registration.Status.APPROVED).count()
+                if event.capacity is not None and count >= event.capacity:
+                    return Response({"detail": "Cannot approve this registration: event capacity has already been reached."}, status=409)
             registration.status = new_status
             registration.review_notes = serializer.validated_data.get("review_notes", "")
             registration.reviewed_by = request.user
             registration.reviewed_at = timezone.now()
-            registration.save(
-                update_fields=["status", "review_notes", "reviewed_by", "reviewed_at"]
-            )
-
+            registration.save(update_fields=["status", "review_notes", "reviewed_by", "reviewed_at"])
         registration = self.get_queryset().get(pk=registration.pk)
         return Response(RegistrationSerializer(registration).data)
 
     @action(detail=True, methods=["post"])
     def admit(self, request, pk=None):
-        """Admit a waitlisted student directly as confirmed, subject to capacity."""
         if not self.is_admin():
-            return Response(
-                {"detail": "Only administrators can admit waitlisted students."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
+            return Response({"detail": "Only administrators can admit waitlisted students."}, status=403)
         serializer = RegistrationAdmitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         initial = get_object_or_404(Registration, pk=pk)
-
         with transaction.atomic():
             event = Event.objects.select_for_update().get(pk=initial.event_id)
-            registration = get_object_or_404(
-                Registration.objects.select_for_update(), pk=pk
-            )
+            registration = get_object_or_404(Registration.objects.select_for_update(), pk=pk)
             if registration.status != Registration.Status.WAITLISTED:
-                return Response(
-                    {"detail": "Only waitlisted registrations can be admitted."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            confirmed_count = Registration.objects.filter(
-                event=event, status=Registration.Status.APPROVED
-            ).count()
-            if event.capacity is not None and confirmed_count >= event.capacity:
-                return Response(
-                    {"detail": "Cannot admit this student: event capacity has been reached."},
-                    status=status.HTTP_409_CONFLICT,
-                )
-
+                return Response({"detail": "Only waitlisted registrations can be admitted."}, status=400)
+            count = Registration.objects.filter(event=event, status=Registration.Status.APPROVED).count()
+            if event.capacity is not None and count >= event.capacity:
+                return Response({"detail": "Cannot admit this student: event capacity has been reached."}, status=409)
             registration.status = Registration.Status.APPROVED
             registration.reviewed_by = request.user
             registration.reviewed_at = timezone.now()
             registration.review_notes = serializer.validated_data["review_notes"]
-            registration.save(
-                update_fields=["status", "reviewed_by", "reviewed_at", "review_notes"]
-            )
-
+            registration.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_notes"])
         registration = self.get_queryset().get(pk=registration.pk)
         return Response(RegistrationSerializer(registration).data)
 
     @action(detail=True, methods=["post"])
     def attendance(self, request, pk=None):
         if not self.is_admin():
-            return Response(
-                {"detail": "Only administrators can mark attendance."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
+            return Response({"detail": "Only administrators can mark attendance."}, status=403)
         serializer = AttendanceWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         registration = self.get_object()
         if registration.status != Registration.Status.APPROVED:
-            return Response(
-                {"detail": "Attendance can only be marked for approved registrations."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
+            return Response({"detail": "Attendance can only be marked for approved registrations."}, status=400)
         attendance, created = Attendance.objects.update_or_create(
             registration=registration,
             defaults={
@@ -264,39 +185,216 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
             },
         )
         registration = self.get_queryset().get(pk=registration.pk)
-        return Response(
-            RegistrationSerializer(registration).data,
-            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
-        )
+        return Response(RegistrationSerializer(registration).data, status=201 if created else 200)
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
-        """Allow a student to cancel their own registration; never auto-promote."""
         if self.is_admin():
-            return Response(
-                {"detail": "Administrators cannot cancel registrations through this endpoint."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
+            return Response({"detail": "Administrators cannot cancel registrations through this endpoint."}, status=403)
         initial = self.get_object()
         with transaction.atomic():
             Event.objects.select_for_update().get(pk=initial.event_id)
             registration = get_object_or_404(
-                Registration.objects.select_for_update(),
-                pk=initial.pk,
-                student=request.user,
+                Registration.objects.select_for_update(), pk=initial.pk, student=request.user,
             )
             if registration.status not in [
-                Registration.Status.PENDING,
-                Registration.Status.APPROVED,
+                Registration.Status.PENDING, Registration.Status.APPROVED,
                 Registration.Status.WAITLISTED,
             ]:
-                return Response(
-                    {"detail": "This registration cannot be cancelled."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+                return Response({"detail": "This registration cannot be cancelled."}, status=400)
             registration.status = Registration.Status.CANCELLED
             registration.save(update_fields=["status"])
-
         registration = self.get_queryset().get(pk=registration.pk)
         return Response(RegistrationSerializer(registration).data)
+
+
+class TeamViewSet(viewsets.ModelViewSet):
+    """Student team creation, invitations and admin team approval."""
+
+    serializer_class = TeamSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        queryset = Team.objects.select_related("event", "leader", "reviewed_by").prefetch_related(
+            "memberships", "memberships__student"
+        )
+        if is_platform_admin(self.request.user):
+            return queryset
+        return queryset.filter(
+            memberships__student=self.request.user,
+            memberships__status__in=[TeamMembership.Status.INVITED, TeamMembership.Status.ACCEPTED],
+        ).distinct()
+
+    def create(self, request, *args, **kwargs):
+        if request.user.role != User.Role.STUDENT:
+            return Response({"detail": "Only students can create teams."}, status=403)
+        serializer = TeamCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        requested_event = serializer.validated_data["event"]
+        with transaction.atomic():
+            event = Event.objects.select_for_update().get(pk=requested_event.pk)
+            if not event.team_registration_enabled:
+                return Response({"detail": "Team registration is not enabled for this event."}, status=400)
+            if not event_registration_is_open(event):
+                return Response({"detail": "Team registration is not currently open."}, status=400)
+            if Registration.objects.filter(event=event, student=request.user).exists():
+                return Response({"detail": "You already have an individual registration for this event."}, status=409)
+            if TeamMembership.objects.filter(
+                team__event=event, student=request.user,
+                status__in=[TeamMembership.Status.INVITED, TeamMembership.Status.ACCEPTED],
+            ).exists():
+                return Response({"detail": "You already belong to a team for this event."}, status=409)
+            team = Team.objects.create(event=event, name=serializer.validated_data["name"], leader=request.user)
+            TeamMembership.objects.create(
+                team=team, student=request.user, role=TeamMembership.Role.LEADER,
+                status=TeamMembership.Status.ACCEPTED, invited_by=request.user,
+                responded_at=timezone.now(),
+            )
+        return Response(TeamSerializer(team).data, status=201)
+
+    @action(detail=True, methods=["post"])
+    def invite(self, request, pk=None):
+        if request.user.role != User.Role.STUDENT:
+            return Response({"detail": "Only students can invite team members."}, status=403)
+        serializer = TeamInviteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        invitee = serializer.validated_data["email"]
+        initial = get_object_or_404(Team, pk=pk)
+        with transaction.atomic():
+            event = Event.objects.select_for_update().get(pk=initial.event_id)
+            team = get_object_or_404(Team.objects.select_for_update(), pk=pk, leader=request.user)
+            if team.status != Team.Status.DRAFT:
+                return Response({"detail": "Members can only be invited while the team is a draft."}, status=400)
+            if not event.team_registration_enabled or not event_registration_is_open(event):
+                return Response({"detail": "Team registration is not currently open."}, status=400)
+            if invitee.pk == request.user.pk:
+                return Response({"detail": "The team leader is already a member."}, status=400)
+            if Registration.objects.filter(event=event, student=invitee).exists():
+                return Response({"detail": "This student already has an individual registration for the event."}, status=409)
+            if TeamMembership.objects.filter(
+                team__event=event, student=invitee,
+                status__in=[TeamMembership.Status.INVITED, TeamMembership.Status.ACCEPTED],
+            ).exists():
+                return Response({"detail": "This student already belongs to or has an invitation for a team in this event."}, status=409)
+            reserved = team.memberships.filter(
+                status__in=[TeamMembership.Status.INVITED, TeamMembership.Status.ACCEPTED]
+            ).count()
+            if reserved >= event.max_team_size:
+                return Response({"detail": "The team has reached its maximum size, including pending invitations."}, status=409)
+            try:
+                membership = TeamMembership.objects.create(
+                    team=team, student=invitee, role=TeamMembership.Role.MEMBER,
+                    status=TeamMembership.Status.INVITED, invited_by=request.user,
+                )
+            except IntegrityError:
+                return Response({"detail": "This student has already been invited."}, status=409)
+        return Response(TeamMembershipSerializer(membership).data, status=201)
+
+    @action(detail=True, methods=["post"])
+    def respond(self, request, pk=None):
+        decision = request.data.get("decision")
+        if decision not in ["ACCEPT", "DECLINE"]:
+            return Response({"decision": "Use ACCEPT or DECLINE."}, status=400)
+        initial = get_object_or_404(Team, pk=pk)
+        with transaction.atomic():
+            event = Event.objects.select_for_update().get(pk=initial.event_id)
+            team = get_object_or_404(Team.objects.select_for_update(), pk=pk)
+            membership = get_object_or_404(
+                TeamMembership.objects.select_for_update(),
+                team=team, student=request.user, status=TeamMembership.Status.INVITED,
+            )
+            if team.status != Team.Status.DRAFT:
+                return Response({"detail": "This team is no longer accepting invitation responses."}, status=400)
+            if decision == "ACCEPT":
+                if Registration.objects.filter(event=event, student=request.user).exists():
+                    return Response({"detail": "You already have an individual registration for this event."}, status=409)
+                if TeamMembership.objects.filter(
+                    team__event=event, student=request.user,
+                    status=TeamMembership.Status.ACCEPTED,
+                ).exclude(pk=membership.pk).exists():
+                    return Response({"detail": "You already belong to another team in this event."}, status=409)
+                membership.status = TeamMembership.Status.ACCEPTED
+            else:
+                membership.status = TeamMembership.Status.DECLINED
+            membership.responded_at = timezone.now()
+            membership.save(update_fields=["status", "responded_at", "updated_at"])
+        return Response(TeamMembershipSerializer(membership).data)
+
+    @action(detail=True, methods=["post"])
+    def submit(self, request, pk=None):
+        initial = get_object_or_404(Team, pk=pk)
+        with transaction.atomic():
+            event = Event.objects.select_for_update().get(pk=initial.event_id)
+            team = get_object_or_404(Team.objects.select_for_update(), pk=pk, leader=request.user)
+            if team.status != Team.Status.DRAFT:
+                return Response({"detail": "Only draft teams can be submitted."}, status=400)
+            if not event.team_registration_enabled:
+                return Response({"detail": "Team registration is not enabled for this event."}, status=400)
+            if not event_registration_is_open(event):
+                return Response({"detail": "Team registration is closed."}, status=400)
+            accepted = team.memberships.filter(status=TeamMembership.Status.ACCEPTED).count()
+            if accepted < event.min_team_size:
+                return Response({"detail": f"At least {event.min_team_size} accepted members are required."}, status=400)
+            if accepted > event.max_team_size:
+                return Response({"detail": "Team exceeds the configured maximum size."}, status=400)
+            team.status = Team.Status.PENDING
+            team.submitted_at = timezone.now()
+            team.save(update_fields=["status", "submitted_at", "updated_at"])
+        return Response(TeamSerializer(team).data)
+
+    @action(detail=True, methods=["post"])
+    def review(self, request, pk=None):
+        if not is_platform_admin(request.user):
+            return Response({"detail": "Only administrators can review teams."}, status=403)
+        serializer = TeamReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        initial = get_object_or_404(Team, pk=pk)
+        with transaction.atomic():
+            event = Event.objects.select_for_update().get(pk=initial.event_id)
+            team = get_object_or_404(Team.objects.select_for_update(), pk=pk)
+            if team.status != Team.Status.PENDING:
+                return Response({"detail": "Only pending teams can be reviewed."}, status=400)
+            new_status = serializer.validated_data["status"]
+            accepted_members = list(
+                team.memberships.select_for_update().filter(status=TeamMembership.Status.ACCEPTED)
+                .select_related("student")
+            )
+            if new_status == Team.Status.APPROVED:
+                if not event.team_registration_enabled:
+                    return Response({"detail": "Team registration is disabled for this event."}, status=400)
+                if len(accepted_members) < event.min_team_size or len(accepted_members) > event.max_team_size:
+                    return Response({"detail": "Team membership no longer satisfies the configured size limits."}, status=409)
+                student_ids = [m.student_id for m in accepted_members]
+                if len(student_ids) != len(set(student_ids)):
+                    return Response({"detail": "Team contains duplicate members."}, status=409)
+                conflict = Registration.objects.filter(event=event, student_id__in=student_ids).exists()
+                other_team = TeamMembership.objects.filter(
+                    team__event=event, student_id__in=student_ids,
+                    status=TeamMembership.Status.ACCEPTED,
+                ).exclude(team=team).exists()
+                if conflict or other_team:
+                    return Response({"detail": "A team member already has an individual registration or belongs to another team."}, status=409)
+                confirmed_count = Registration.objects.filter(
+                    event=event, status=Registration.Status.APPROVED
+                ).count()
+                if event.capacity is not None and confirmed_count + len(accepted_members) > event.capacity:
+                    return Response({"detail": "Approving this team would exceed event capacity."}, status=409)
+                Registration.objects.bulk_create([
+                    Registration(
+                        event=event, student=membership.student,
+                        status=Registration.Status.APPROVED,
+                        reviewed_by=request.user, reviewed_at=timezone.now(),
+                        review_notes=f"Approved as a member of team: {team.name}",
+                    )
+                    for membership in accepted_members
+                ])
+                team.memberships.filter(status=TeamMembership.Status.INVITED).update(
+                    status=TeamMembership.Status.DECLINED, responded_at=timezone.now()
+                )
+            team.status = new_status
+            team.reviewed_by = request.user
+            team.reviewed_at = timezone.now()
+            team.review_notes = serializer.validated_data.get("review_notes", "")
+            team.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_notes", "updated_at"])
+        return Response(TeamSerializer(team).data)
