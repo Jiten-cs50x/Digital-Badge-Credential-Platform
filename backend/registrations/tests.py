@@ -76,3 +76,38 @@ class RegistrationCapacityAndWaitlistTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         waitlisted.refresh_from_db()
         self.assertEqual(waitlisted.status, Registration.Status.WAITLISTED)
+
+    def test_lowering_capacity_below_confirmed_count_blocks_more_approvals(self):
+        self.event.capacity = 2
+        self.event.save(update_fields=["capacity"])
+        Registration.objects.create(
+            event=self.event,
+            student=self.waitlisted_student,
+            status=Registration.Status.APPROVED,
+        )
+        self.event.capacity = 1
+        self.event.save(update_fields=["capacity"])
+
+        self.client.force_authenticate(self.admin)
+        response = self.client.post(
+            reverse("registration-review", kwargs={"pk": self.pending.pk}),
+            {"status": Registration.Status.APPROVED},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 409)
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, Registration.Status.PENDING)
+
+    def test_admin_cannot_add_duplicate_waitlist_registration(self):
+        Registration.objects.create(
+            event=self.event,
+            student=self.waitlisted_student,
+            status=Registration.Status.WAITLISTED,
+        )
+        self.client.force_authenticate(self.admin)
+        response = self.client.post(
+            reverse("event-waitlist", kwargs={"slug": self.event.slug}),
+            {"student_id": self.waitlisted_student.pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
