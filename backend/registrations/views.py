@@ -10,6 +10,7 @@ from events.models import Event
 from .models import Attendance, Registration
 from .serializers import (
     AttendanceWriteSerializer,
+    RegistrationAdmitSerializer,
     RegistrationReviewSerializer,
     RegistrationSerializer,
 )
@@ -104,7 +105,10 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        serializer = RegistrationAdmitSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
         initial = get_object_or_404(Registration, pk=pk)
+
         with transaction.atomic():
             event = Event.objects.select_for_update().get(pk=initial.event_id)
             registration = get_object_or_404(
@@ -129,7 +133,7 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
             registration.status = Registration.Status.APPROVED
             registration.reviewed_by = request.user
             registration.reviewed_at = timezone.now()
-            registration.review_notes = request.data.get("review_notes", "")
+            registration.review_notes = serializer.validated_data["review_notes"]
             registration.save(
                 update_fields=["status", "reviewed_by", "reviewed_at", "review_notes"]
             )
