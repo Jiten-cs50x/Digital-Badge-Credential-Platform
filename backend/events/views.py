@@ -1,14 +1,5 @@
-
-from rest_framework import viewsets
-from rest_framework.permissions import AllowAny
-
-from .models import Event
-from .permissions import IsPlatformAdminOrReadOnly
-from .serializers import EventSerializer
-
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -16,6 +7,7 @@ from rest_framework.response import Response
 
 from registrations.models import Registration
 from registrations.serializers import (
+    AdminWaitlistCreateSerializer,
     RegistrationCreateSerializer,
     RegistrationSerializer,
 )
@@ -26,27 +18,16 @@ from .serializers import EventSerializer
 
 
 class EventViewSet(viewsets.ModelViewSet):
-
     serializer_class = EventSerializer
     permission_classes = [IsPlatformAdminOrReadOnly]
     lookup_field = "slug"
-    http_method_names = [
-        "get",
-        "post",
-        "patch",
-        "head",
-        "options",
-    ]
+    http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_queryset(self):
         queryset = Event.objects.select_related("created_by")
-
         user = self.request.user
 
-        if user.is_authenticated and user.role in [
-            "SUPER_ADMIN",
-            "ADMIN",
-        ]:
+        if user.is_authenticated and user.role in ["SUPER_ADMIN", "ADMIN"]:
             return queryset
 
         return queryset.filter(status=Event.Status.PUBLISHED)
@@ -61,84 +42,63 @@ class EventViewSet(viewsets.ModelViewSet):
         url_path="register",
     )
     def register(self, request, slug=None):
-        """Register the logged-in student for this event."""
-
-        # Only students can register.
+        """Register the logged-in student, without automatic waitlisting."""
         if request.user.role != "STUDENT":
             return Response(
                 {"detail": "Only students can register for events."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Validate registration answers.
         serializer = RegistrationCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
-        # Get the published event.
         event = self.get_object()
 
         with transaction.atomic():
-
-            # Lock the event while checking capacity.
             event = Event.objects.select_for_update().get(pk=event.pk)
-
             now = timezone.now()
 
-            # Check event status.
             if event.status != Event.Status.PUBLISHED:
                 return Response(
                     {"detail": "This event is not open for registration."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-
-            # Check registration opening time.
             if now < event.registration_opens_at:
                 return Response(
                     {"detail": "Registration has not opened yet."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-
-            # Check registration closing time.
             if now > event.registration_closes_at:
                 return Response(
                     {"detail": "Registration has closed."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-
-            # Prevent duplicate registrations.
-            if Registration.objects.filter(
-                event=event,
-                student=request.user,
-            ).exists():
+            if Registration.objects.filter(event=event, student=request.user).exists():
                 return Response(
                     {"detail": "You have already registered for this event."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            # Count registrations occupying seats.
-            occupied_seats = Registration.objects.filter(
+            confirmed_count = Registration.objects.filter(
                 event=event,
-                status__in=[
-                    Registration.Status.PENDING,
-                    Registration.Status.APPROVED,
-                ],
+                status=Registration.Status.APPROVED,
             ).count()
 
-            # Decide whether the student gets a seat or is waitlisted.
-            if (
-                event.capacity is not None
-                and occupied_seats >= event.capacity
-            ):
-                registration_status = Registration.Status.WAITLISTED
-            else:
-                registration_status = Registration.Status.PENDING
+            if event.capacity is not None and confirmed_count >= event.capacity:
+                return Response(
+                    {
+                        "detail": (
+                            "This event has reached its capacity. "
+                            "Please contact an administrator about waitlisting."
+                        )
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
 
-            # Create the registration.
             try:
                 registration = Registration.objects.create(
                     event=event,
                     student=request.user,
-                    status=registration_status,
+                    status=Registration.Status.PENDING,
                     answers=serializer.validated_data["answers"],
                 )
             except IntegrityError:
@@ -152,3 +112,44 @@ class EventViewSet(viewsets.ModelViewSet):
             status=status.HTTP_201_CREATED,
         )
 
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[IsAuthenticated],
+        url_path="waitlist",
+    )
+    def waitlist(self, request, slug=None):
+        """Allow administrators to add a student to an event's waitlist."""
+        if request.user.role not in ["SUPER_ADMIN", "ADMIN"]:
+            return Response(
+                {"detail": "Only administrators can manage the waitlist."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = AdminWaitlistCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        event = self.get_object()
+
+        with transaction.atomic():
+            Event.objects.select_for_update().get(pk=event.pk)
+            student = serializer.validated_data["student"]
+            if Registration.objects.filter(event=event, student=student).exists():
+                return Response(
+                    {"detail": "This student already has a registration for this event."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            registration = Registration.objects.create(
+                event=event,
+                student=student,
+                status=Registration.Status.WAITLISTED,
+                answers=serializer.validated_data["answers"],
+                reviewed_by=request.user,
+                reviewed_at=timezone.now(),
+                review_notes=serializer.validated_data.get("review_notes", ""),
+            )
+
+        return Response(
+            RegistrationSerializer(registration).data,
+            status=status.HTTP_201_CREATED,
+        )
