@@ -277,3 +277,38 @@ def test_event_badge_can_be_assigned_a_certificate_template(api_client, admin, e
     assert response.status_code == status.HTTP_201_CREATED
     assert str(response.data["certificate_template"]) == str(certificate_template.pk)
     assert EventBadge.objects.get().certificate_template == certificate_template
+
+
+
+def test_admin_can_preview_certificate_template_without_creating_records(api_client, admin):
+    template = CertificateTemplate.objects.create(
+        name="Preview Template",
+        created_by=admin,
+        background_image=make_certificate_image(),
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.get(
+        reverse("certificate-template-preview", kwargs={"pk": template.pk})
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response["Content-Type"] == "application/pdf"
+    assert response["Content-Disposition"].startswith("inline;")
+    assert response.content.startswith(b"%PDF")
+    assert CertificateTemplate.objects.count() == 1
+
+
+def test_student_cannot_preview_certificate_template(api_client, admin, student):
+    template = CertificateTemplate.objects.create(
+        name="Restricted Preview",
+        created_by=admin,
+        background_image=make_certificate_image(),
+    )
+    api_client.force_authenticate(user=student)
+
+    response = api_client.get(
+        reverse("certificate-template-preview", kwargs={"pk": template.pk})
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
