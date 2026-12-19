@@ -31,6 +31,7 @@ def issue_credential(award, issued_at):
 
 from io import BytesIO
 
+import qrcode
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 
@@ -41,15 +42,23 @@ DEFAULT_CERTIFICATE_POSITIONS = {
     "issued_at": {"x": 50, "y": 82, "font_size": 16, "align": "center", "color": "#404040"},
     "credential_id": {"x": 50, "y": 90, "font_size": 10, "align": "center", "color": "#404040"},
 }
+DEFAULT_QR_POSITION = {"x": 90, "y": 84, "size": 120}
 
 
-def render_certificate_pdf(credential):
-    """Render a student's credential values over its event's uploaded certificate artwork."""
-    event_badge = credential.badge_award.event_badge
-    template = event_badge.certificate_template
-    if template is None:
-        raise ValueError("No certificate template is assigned to this event badge.")
+def build_certificate_values(credential):
+    """Return the immutable values printed on an issued credential."""
+    snapshot = credential.snapshot
+    return {
+        "student_name": snapshot.get("student_name", "Student"),
+        "event_title": snapshot.get("event_title", ""),
+        "badge_name": snapshot.get("badge_name", ""),
+        "issued_at": credential.issued_at.strftime("%d %B %Y"),
+        "credential_id": str(credential.public_id),
+    }
 
+
+def render_certificate_pdf(template, values, verification_url=None):
+    """Render supplied values and an optional verification QR over certificate artwork."""
     template.background_image.open("rb")
     try:
         with Image.open(template.background_image) as source:
@@ -57,17 +66,15 @@ def render_certificate_pdf(credential):
     finally:
         template.background_image.close()
 
-    snapshot = credential.snapshot
-    values = {
-        "student_name": snapshot.get("student_name", "Student"),
-        "event_title": snapshot.get("event_title", ""),
-        "badge_name": snapshot.get("badge_name", ""),
-        "issued_at": credential.issued_at.strftime("%d %B %Y"),
-        "credential_id": str(credential.public_id),
+    positions = {
+        field: {**config, **template.field_positions.get(field, {})}
+        for field, config in DEFAULT_CERTIFICATE_POSITIONS.items()
     }
-    positions = {**DEFAULT_CERTIFICATE_POSITIONS, **template.field_positions}
-    draw = ImageDraw.Draw(image)
+    for field_name, config in template.field_positions.items():
+        if field_name != "qr_code":
+            positions[field_name] = {**positions.get(field_name, {}), **config}
 
+    draw = ImageDraw.Draw(image)
     for field_name, value in values.items():
         config = positions.get(field_name)
         if config is None:
@@ -88,6 +95,35 @@ def render_certificate_pdf(credential):
             anchor={"left": "lm", "center": "mm", "right": "rm"}[align],
         )
 
+    if verification_url:
+        qr_config = {**DEFAULT_QR_POSITION, **template.field_positions.get("qr_code", {})}
+        qr = qrcode.QRCode(
+            version=None,
+            error_correction=qrcode.constants.ERROR_CORRECT_M,
+            box_size=8,
+            border=2,
+        )
+        qr.add_data(verification_url)
+        qr.make(fit=True)
+        qr_image = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+        qr_size = qr_config.get("size", DEFAULT_QR_POSITION["size"])
+        qr_image = qr_image.resize((qr_size, qr_size), Image.Resampling.LANCZOS)
+        center_x = int(image.width * qr_config["x"] / 100)
+        center_y = int(image.height * qr_config["y"] / 100)
+        image.paste(qr_image, (center_x - qr_size // 2, center_y - qr_size // 2))
+
     output = BytesIO()
     image.save(output, format="PDF", resolution=150.0)
     return output.getvalue()
+
+
+def render_credential_certificate_pdf(credential, verification_url):
+    """Render an issued credential with a QR code pointing to public verification."""
+    template = credential.badge_award.event_badge.certificate_template
+    if template is None:
+        raise ValueError("No certificate template is assigned to this event badge.")
+    return render_certificate_pdf(
+        template,
+        build_certificate_values(credential),
+        verification_url=verification_url,
+    )
