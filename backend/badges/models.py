@@ -35,6 +35,33 @@ class BadgeTemplate(models.Model):
         return self.name
 
 
+
+class CertificateTemplate(models.Model):
+    """Uploaded certificate artwork and coordinates for overlaid credential text."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120, unique=True)
+    description = models.TextField(blank=True)
+    background_image = models.ImageField(upload_to="certificate_templates/")
+    # Coordinates are percentages (0-100) of the image width/height.
+    # Each field can configure x, y, font_size, color, and align.
+    field_positions = models.JSONField(default=dict, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_certificate_templates",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
 class EventBadge(models.Model):
     """Makes a reusable badge template available for a specific event."""
 
@@ -50,6 +77,13 @@ class EventBadge(models.Model):
         related_name="event_badges",
     )
     eligibility_rules = models.JSONField(default=dict, blank=True)
+    certificate_template = models.ForeignKey(
+        CertificateTemplate,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="event_badges",
+    )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
