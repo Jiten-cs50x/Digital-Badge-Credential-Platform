@@ -67,6 +67,22 @@ class RegistrationCapacityAndWaitlistTests(APITestCase):
         waitlisted.refresh_from_db()
         self.assertEqual(waitlisted.status, Registration.Status.WAITLISTED)
 
+    def test_admit_rejects_non_string_review_notes(self):
+        waitlisted = Registration.objects.create(
+            event=self.event,
+            student=self.waitlisted_student,
+            status=Registration.Status.WAITLISTED,
+        )
+        self.client.force_authenticate(self.admin)
+        response = self.client.post(
+            reverse("registration-admit", kwargs={"pk": waitlisted.pk}),
+            {"review_notes": ["not", "a", "string"]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        waitlisted.refresh_from_db()
+        self.assertEqual(waitlisted.status, Registration.Status.WAITLISTED)
+
     def test_cancelling_approved_registration_does_not_auto_promote_waitlist(self):
         self.pending.status = Registration.Status.APPROVED
         self.pending.save(update_fields=["status"])
