@@ -784,3 +784,45 @@ def test_revoked_credential_certificate_download_is_blocked(
     )
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+
+
+def test_downloaded_certificate_qr_points_to_public_verification(
+    api_client, admin, student, event, monkeypatch
+):
+    event_badge = make_event_badge(event, admin)
+    certificate_template = CertificateTemplate.objects.create(
+        name="QR Certificate",
+        created_by=admin,
+        background_image=make_certificate_background(),
+    )
+    event_badge.certificate_template = certificate_template
+    event_badge.save(update_fields=["certificate_template"])
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    credential = Credential.objects.create(badge_award=award)
+    captured = {}
+    original_add_data = __import__("qrcode").QRCode.add_data
+
+    def capture_qr_data(qr_instance, data, *args, **kwargs):
+        captured["data"] = data
+        return original_add_data(qr_instance, data, *args, **kwargs)
+
+    monkeypatch.setattr("badges.services.qrcode.QRCode.add_data", capture_qr_data)
+    api_client.force_authenticate(user=student)
+
+    response = api_client.get(
+        reverse("my-certificate-download", kwargs={"credential_id": credential.pk})
+    )
+
+    verification_path = reverse(
+        "public-credential-verification",
+        kwargs={"public_id": credential.public_id},
+    )
+    assert response.status_code == status.HTTP_200_OK
+    assert response.content.startswith(b"%PDF")
+    assert captured["data"].endswith(verification_path)
+    assert str(credential.public_id) in captured["data"]
