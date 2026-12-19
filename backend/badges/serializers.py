@@ -270,6 +270,16 @@ class CredentialSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class CredentialRevocationSerializer(serializers.Serializer):
+    """Validate the administrator's reason for revoking a credential."""
+
+    reason = serializers.CharField(
+        max_length=1000,
+        allow_blank=False,
+        trim_whitespace=True,
+    )
+
+
 class PublicCredentialVerificationSerializer(serializers.ModelSerializer):
     is_valid = serializers.SerializerMethodField()
 
