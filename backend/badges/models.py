@@ -122,8 +122,8 @@ class BadgeAward(models.Model):
             )
         ]
         indexes = [
-            models.Index(fields=["event_badge", "status"]),
-            models.Index(fields=["student", "status"]),
+            models.Index(fields=["event_badge", "status"], name="badges_bad_event__f6b3d8_idx"),
+            models.Index(fields=["student", "status"], name="badges_bad_student_7f0c6b_idx"),
         ]
 
     def __str__(self):
@@ -157,7 +157,7 @@ class Credential(models.Model):
 
     class Meta:
         ordering = ["-issued_at"]
-        indexes = [models.Index(fields=["is_revoked", "issued_at"])]
+        indexes = [models.Index(fields=["is_revoked", "issued_at"], name="badges_cre_is_revo_2d91f0_idx")]
 
     def __str__(self):
         return f"Credential {self.public_id}" 
