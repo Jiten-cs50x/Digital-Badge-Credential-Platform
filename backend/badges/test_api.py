@@ -1,8 +1,12 @@
+from io import BytesIO
+
 import pytest
+from PIL import Image
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from rest_framework import status
 
-from badges.models import BadgeTemplate, EventBadge
+from badges.models import BadgeTemplate, CertificateTemplate, EventBadge
 
 pytestmark = pytest.mark.django_db
 
@@ -188,3 +192,87 @@ def test_admin_can_deactivate_event_badge_assignment(api_client, admin, event):
     assert response.status_code == status.HTTP_200_OK
     event_badge.refresh_from_db()
     assert event_badge.is_active is False
+
+
+def make_certificate_image(name="certificate.png", image_format="PNG"):
+    buffer = BytesIO()
+    Image.new("RGB", (1200, 800), "white").save(buffer, format=image_format)
+    content_type = "image/png" if image_format == "PNG" else "image/jpeg"
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type=content_type)
+
+
+def test_admin_can_upload_certificate_template(api_client, admin):
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        reverse("certificate-template-list"),
+        {
+            "name": "Standard Certificate",
+            "description": "Landscape event certificate.",
+            "background_image": make_certificate_image(),
+            "field_positions": {
+                "student_name": {"x": 50, "y": 48, "font_size": 40},
+                "event_title": {"x": 50, "y": 65},
+            },
+        },
+        format="multipart",
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    template = CertificateTemplate.objects.get(name="Standard Certificate")
+    assert template.created_by == admin
+    assert template.background_image.name.endswith(".png")
+    assert response.data["field_positions"]["student_name"]["x"] == 50
+
+
+def test_student_cannot_upload_certificate_template(api_client, student):
+    api_client.force_authenticate(user=student)
+
+    response = api_client.post(
+        reverse("certificate-template-list"),
+        {"name": "Not Allowed", "background_image": make_certificate_image()},
+        format="multipart",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert CertificateTemplate.objects.count() == 0
+
+
+def test_certificate_template_rejects_invalid_field_coordinates(api_client, admin):
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        reverse("certificate-template-list"),
+        {
+            "name": "Invalid Layout",
+            "background_image": make_certificate_image(),
+            "field_positions": {"student_name": {"x": 140, "y": 50}},
+        },
+        format="multipart",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert CertificateTemplate.objects.count() == 0
+
+
+def test_event_badge_can_be_assigned_a_certificate_template(api_client, admin, event):
+    badge_template = BadgeTemplate.objects.create(name="Achievement", created_by=admin)
+    certificate_template = CertificateTemplate.objects.create(
+        name="Event Certificate",
+        created_by=admin,
+        background_image=make_certificate_image(),
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        reverse("event-badge-list", kwargs={"event_slug": event.slug}),
+        {
+            "badge_template": str(badge_template.pk),
+            "certificate_template": str(certificate_template.pk),
+        },
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    assert str(response.data["certificate_template"]) == str(certificate_template.pk)
+    assert EventBadge.objects.get().certificate_template == certificate_template
