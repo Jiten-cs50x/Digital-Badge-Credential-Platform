@@ -166,3 +166,16 @@ class TeamSerializer(serializers.ModelSerializer):
         return obj.memberships.filter(
             status__in=[TeamMembership.Status.ACCEPTED, TeamMembership.Status.INVITED]
         ).count()
+
+
+class TeamMemberChangeSerializer(serializers.Serializer):
+    student_id = serializers.IntegerField(min_value=1)
+    reason = serializers.CharField(max_length=1000, allow_blank=False, trim_whitespace=True)
+
+    def validate_student_id(self, value):
+        try:
+            return User.objects.get(pk=value, role=User.Role.STUDENT, is_active=True)
+        except User.DoesNotExist:
+            raise serializers.ValidationError(
+                "An active student account with this ID does not exist."
+            )
