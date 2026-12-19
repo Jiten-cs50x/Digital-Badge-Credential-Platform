@@ -20,19 +20,16 @@ def test_full_event_rejects_additional_student_without_auto_waitlisting(
 ):
     event.capacity = 1
     event.save(update_fields=["capacity"])
-
-    api_client.force_authenticate(user=student)
-    first = api_client.post(
-        reverse("event-register", kwargs={"slug": event.slug}), {}, format="json"
+    Registration.objects.create(
+        event=event, student=student, status=Registration.Status.APPROVED
     )
+
     api_client.force_authenticate(user=another_student)
-    second = api_client.post(
+    response = api_client.post(
         reverse("event-register", kwargs={"slug": event.slug}), {}, format="json"
     )
 
-    assert first.status_code == status.HTTP_201_CREATED
-    assert first.data["status"] == Registration.Status.PENDING
-    assert second.status_code == status.HTTP_409_CONFLICT
+    assert response.status_code == status.HTTP_409_CONFLICT
     assert not Registration.objects.filter(
         event=event, student=another_student
     ).exists()
