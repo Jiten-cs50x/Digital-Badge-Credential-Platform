@@ -178,3 +178,40 @@ class BulkBadgeAwardReviewSerializer(BadgeAwardReviewSerializer):
         if len(value) != len(set(value)):
             raise serializers.ValidationError("Duplicate award IDs are not allowed.")
         return value
+
+
+class CredentialSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import Credential
+
+        model = Credential
+        fields = [
+            "id",
+            "public_id",
+            "issued_at",
+            "snapshot",
+            "is_revoked",
+            "revoked_at",
+        ]
+        read_only_fields = fields
+
+
+class PublicCredentialVerificationSerializer(serializers.ModelSerializer):
+    is_valid = serializers.SerializerMethodField()
+
+    class Meta:
+        from .models import Credential
+
+        model = Credential
+        fields = [
+            "public_id",
+            "issued_at",
+            "snapshot",
+            "is_revoked",
+            "revoked_at",
+            "is_valid",
+        ]
+        read_only_fields = fields
+
+    def get_is_valid(self, obj):
+        return not obj.is_revoked
