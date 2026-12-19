@@ -23,6 +23,7 @@ from .serializers import (
     BadgeAwardReviewSerializer,
     BulkBadgeAwardReviewSerializer,
     CredentialSerializer,
+    CredentialRevocationSerializer,
     PublicCredentialVerificationSerializer,
 )
 from .services import issue_credential, render_certificate_pdf, render_credential_certificate_pdf
@@ -450,6 +451,47 @@ class CredentialIssueView(APIView):
             CredentialSerializer(credential).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class CredentialRevokeView(APIView):
+    """Allow platform administrators to revoke an issued credential."""
+
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+
+    def post(self, request, credential_id):
+        serializer = CredentialRevocationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        with transaction.atomic():
+            credential = get_object_or_404(
+                Credential.objects.select_for_update(),
+                pk=credential_id,
+            )
+            if credential.is_revoked:
+                return Response(
+                    {"detail": "This credential has already been revoked."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            credential.is_revoked = True
+            credential.revoked_at = timezone.now()
+            credential.revoked_by = request.user
+            credential.revocation_reason = serializer.validated_data["reason"]
+            credential.save(update_fields=[
+                "is_revoked",
+                "revoked_at",
+                "revoked_by",
+                "revocation_reason",
+            ])
+
+        return Response({
+            "id": str(credential.pk),
+            "public_id": str(credential.public_id),
+            "is_revoked": credential.is_revoked,
+            "revoked_at": credential.revoked_at,
+            "revoked_by": credential.revoked_by_id,
+            "revocation_reason": credential.revocation_reason,
+        }, status=status.HTTP_200_OK)
 
 
 class MyCredentialListView(generics.ListAPIView):
