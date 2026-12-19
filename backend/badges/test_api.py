@@ -1,0 +1,165 @@
+import pytest
+from django.urls import reverse
+from rest_framework import status
+
+from badges.models import BadgeTemplate, EventBadge
+
+pytestmark = pytest.mark.django_db
+
+
+def template_payload(name="Participation"):
+    return {
+        "name": name,
+        "description": "Recognises event participation.",
+        "image_url": "https://example.com/badge.png",
+        "criteria": {"attendance": "present"},
+    }
+
+
+def test_admin_can_create_and_list_badge_templates(api_client, admin):
+    api_client.force_authenticate(user=admin)
+
+    create_response = api_client.post(
+        reverse("badge-template-list"),
+        template_payload(),
+        format="json",
+    )
+
+    assert create_response.status_code == status.HTTP_201_CREATED
+    assert create_response.data["created_by"] == admin.pk
+    assert BadgeTemplate.objects.filter(name="Participation").exists()
+
+    list_response = api_client.get(reverse("badge-template-list"))
+    assert list_response.status_code == status.HTTP_200_OK
+    assert len(list_response.data) == 1
+
+
+def test_student_cannot_manage_badge_templates(api_client, student):
+    api_client.force_authenticate(user=student)
+
+    response = api_client.post(
+        reverse("badge-template-list"),
+        template_payload(),
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert BadgeTemplate.objects.count() == 0
+
+
+def test_unauthenticated_user_cannot_list_badge_templates(api_client):
+    response = api_client.get(reverse("badge-template-list"))
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_admin_can_update_and_deactivate_template(api_client, admin):
+    template = BadgeTemplate.objects.create(
+        name="Old Name",
+        created_by=admin,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.patch(
+        reverse("badge-template-detail", kwargs={"pk": template.pk}),
+        {"name": "Updated Name", "is_active": False},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    template.refresh_from_db()
+    assert template.name == "Updated Name"
+    assert template.is_active is False
+
+
+def test_admin_can_assign_template_to_event(api_client, admin, event):
+    template = BadgeTemplate.objects.create(
+        name="Participation",
+        created_by=admin,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        reverse("event-badge-list", kwargs={"event_slug": event.slug}),
+        {
+            "badge_template": str(template.pk),
+            "eligibility_rules": {"attendance": "PRESENT"},
+        },
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    assert response.data["event"] == str(event.pk)
+    assert response.data["badge_template_name"] == "Participation"
+    assert EventBadge.objects.filter(event=event, badge_template=template).exists()
+
+
+def test_admin_can_list_badges_assigned_to_event(api_client, admin, event):
+    template = BadgeTemplate.objects.create(
+        name="Winner",
+        created_by=admin,
+    )
+    event_badge = EventBadge.objects.create(
+        event=event,
+        badge_template=template,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.get(
+        reverse("event-badge-list", kwargs={"event_slug": event.slug})
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data[0]["id"] == str(event_badge.pk)
+
+
+def test_inactive_template_cannot_be_assigned(api_client, admin, event):
+    template = BadgeTemplate.objects.create(
+        name="Inactive",
+        created_by=admin,
+        is_active=False,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        reverse("event-badge-list", kwargs={"event_slug": event.slug}),
+        {"badge_template": str(template.pk)},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert EventBadge.objects.count() == 0
+
+
+def test_duplicate_template_assignment_is_rejected(api_client, admin, event):
+    template = BadgeTemplate.objects.create(
+        name="Unique Assignment",
+        created_by=admin,
+    )
+    EventBadge.objects.create(event=event, badge_template=template)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        reverse("event-badge-list", kwargs={"event_slug": event.slug}),
+        {"badge_template": str(template.pk)},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert EventBadge.objects.filter(event=event, badge_template=template).count() == 1
+
+
+def test_student_cannot_assign_badges_to_event(api_client, student, event, admin):
+    template = BadgeTemplate.objects.create(
+        name="Student Restricted",
+        created_by=admin,
+    )
+    api_client.force_authenticate(user=student)
+
+    response = api_client.post(
+        reverse("event-badge-list", kwargs={"event_slug": event.slug}),
+        {"badge_template": str(template.pk)},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert EventBadge.objects.count() == 0
