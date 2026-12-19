@@ -248,3 +248,28 @@ class TeamMembershipSubstitution(models.Model):
 
     def __str__(self):
         return f"{self.original_membership.student} replaced in {self.team.name}"
+
+
+class TeamMembershipAddition(models.Model):
+    """Audit record for an administrator adding an extra team participant."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    event = models.ForeignKey(
+        "events.Event", on_delete=models.PROTECT, related_name="team_member_additions"
+    )
+    team = models.ForeignKey(
+        Team, on_delete=models.PROTECT, related_name="member_additions"
+    )
+    membership = models.OneToOneField(
+        TeamMembership, on_delete=models.PROTECT, related_name="admin_addition"
+    )
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="team_member_additions_made",
+    )
+    reason = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["event", "created_at"])]
