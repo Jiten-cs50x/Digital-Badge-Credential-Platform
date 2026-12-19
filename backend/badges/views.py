@@ -1,7 +1,9 @@
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.http import HttpResponse
 from rest_framework import generics, permissions, status
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -9,11 +11,12 @@ from rest_framework.views import APIView
 from events.models import Event
 from registrations.models import Attendance, Registration
 
-from .models import BadgeAward, BadgeTemplate, Credential, EventBadge
+from .models import BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge
 from .permissions import IsPlatformAdmin
 from .serializers import (
     BadgeAwardSerializer,
     BadgeTemplateSerializer,
+    CertificateTemplateSerializer,
     EventBadgeSerializer,
     ManualBadgeAwardCreateSerializer,
     BadgeAwardReviewSerializer,
@@ -21,7 +24,7 @@ from .serializers import (
     CredentialSerializer,
     PublicCredentialVerificationSerializer,
 )
-from .services import issue_credential
+from .services import issue_credential, render_certificate_pdf
 
 
 class BadgeTemplateListCreateView(generics.ListCreateAPIView):
@@ -322,6 +325,63 @@ class BulkBadgeAwardReviewView(APIView):
             "awards": BadgeAwardSerializer(reviewed_awards, many=True).data,
         })
 
+
+
+class CertificateTemplateListCreateView(generics.ListCreateAPIView):
+    """Admins upload and manage reusable certificate background designs."""
+
+    serializer_class = CertificateTemplateSerializer
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        queryset = CertificateTemplate.objects.select_related("created_by")
+        active = self.request.query_params.get("active")
+        if active == "true":
+            queryset = queryset.filter(is_active=True)
+        elif active == "false":
+            queryset = queryset.filter(is_active=False)
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+
+class CertificateTemplateDetailView(generics.RetrieveUpdateAPIView):
+    serializer_class = CertificateTemplateSerializer
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+    parser_classes = [MultiPartParser, FormParser]
+    queryset = CertificateTemplate.objects.select_related("created_by")
+    http_method_names = ["get", "patch", "head", "options"]
+
+
+class MyCertificateDownloadView(APIView):
+    """Download a PDF generated from the template assigned to the student's award."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, credential_id):
+        credential = get_object_or_404(
+            Credential.objects.select_related(
+                "badge_award__student",
+                "badge_award__event_badge__certificate_template",
+            ),
+            pk=credential_id,
+            badge_award__student=request.user,
+        )
+        if credential.is_revoked:
+            raise ValidationError({"detail": "A revoked credential cannot be downloaded."})
+        if credential.badge_award.event_badge.certificate_template is None:
+            raise ValidationError({
+                "detail": "No certificate template is assigned to this credential."
+            })
+
+        pdf_content = render_certificate_pdf(credential)
+        response = HttpResponse(pdf_content, content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'attachment; filename="certificate-{credential.public_id}.pdf"'
+        )
+        return response
 
 
 class CredentialIssueView(APIView):
