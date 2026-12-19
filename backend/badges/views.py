@@ -1,3 +1,4 @@
+from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions
 from rest_framework.exceptions import ValidationError
@@ -54,7 +55,23 @@ class EventBadgeListCreateView(generics.ListCreateAPIView):
             raise ValidationError({
                 "badge_template": "An inactive badge template cannot be assigned."
             })
-        serializer.save(event=self.get_event())
+
+        try:
+            with transaction.atomic():
+                serializer.save(event=self.get_event())
+        except IntegrityError:
+            # The serializer check gives a friendly error for normal duplicate
+            # requests. This handles a concurrent request winning the race.
+            if EventBadge.objects.filter(
+                event=self.get_event(),
+                badge_template=template,
+            ).exists():
+                raise ValidationError({
+                    "badge_template": (
+                        "This badge template is already assigned to this event."
+                    )
+                })
+            raise
 
 
 class EventBadgeDetailView(generics.RetrieveUpdateAPIView):
