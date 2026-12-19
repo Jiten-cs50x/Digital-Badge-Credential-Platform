@@ -5,6 +5,7 @@ from .views import (
     BadgeAwardReviewView,
     BulkBadgeAwardReviewView,
     CredentialIssueView,
+    CredentialRevokeView,
     CertificateTemplateListCreateView,
     CertificateTemplateDetailView,
     CertificateTemplatePreviewView,
@@ -44,6 +45,11 @@ urlpatterns = [
         "badge-awards/<uuid:award_id>/issue-credential/",
         CredentialIssueView.as_view(),
         name="badge-award-issue-credential",
+    ),
+    path(
+        "credentials/<uuid:credential_id>/revoke/",
+        CredentialRevokeView.as_view(),
+        name="credential-revoke",
     ),
     path(
         "credentials/my/",
