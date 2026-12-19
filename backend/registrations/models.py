@@ -112,3 +112,107 @@ class ParticipantSubstitution(models.Model):
             f"{self.original_registration.student} replaced by "
             f"{self.replacement_registration.student} at {self.event.title}"
         )
+
+
+class Team(models.Model):
+    """A student-created team registered for one event."""
+
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Draft"
+        PENDING = "PENDING", "Pending approval"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    event = models.ForeignKey(
+        "events.Event", on_delete=models.CASCADE, related_name="teams"
+    )
+    name = models.CharField(max_length=100)
+    leader = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="led_event_teams",
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.DRAFT
+    )
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_event_teams",
+    )
+    review_notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["event", "status"]),
+            models.Index(fields=["leader", "status"]),
+        ]
+
+    def __str__(self):
+        return f"{self.name} - {self.event.title}"
+
+
+class TeamMembership(models.Model):
+    """Membership and invitation state for an individual student in a team."""
+
+    class Role(models.TextChoices):
+        LEADER = "LEADER", "Leader"
+        MEMBER = "MEMBER", "Member"
+
+    class Status(models.TextChoices):
+        INVITED = "INVITED", "Invited"
+        ACCEPTED = "ACCEPTED", "Accepted"
+        DECLINED = "DECLINED", "Declined"
+        REMOVED = "REMOVED", "Removed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    team = models.ForeignKey(
+        Team, on_delete=models.CASCADE, related_name="memberships"
+    )
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="team_memberships",
+    )
+    role = models.CharField(
+        max_length=20, choices=Role.choices, default=Role.MEMBER
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.INVITED
+    )
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="team_invitations_sent",
+    )
+    responded_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["team", "student"],
+                name="unique_student_team_membership",
+            ),
+            models.UniqueConstraint(
+                fields=["team"],
+                condition=models.Q(role="LEADER"),
+                name="one_leader_per_team",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["student", "status"]),
+        ]
+
+    def __str__(self):
+        return f"{self.student} - {self.team.name} ({self.status})"
