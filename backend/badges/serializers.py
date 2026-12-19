@@ -198,8 +198,6 @@ class PublicCredentialVerificationSerializer(serializers.ModelSerializer):
     is_valid = serializers.SerializerMethodField()
 
     class Meta:
-        from .models import Credential
-
         model = Credential
         fields = [
             "public_id",
