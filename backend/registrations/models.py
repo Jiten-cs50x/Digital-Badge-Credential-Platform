@@ -54,6 +54,31 @@ class Registration(models.Model):
         return f"{self.student} - {self.event.title}"
 
 
+class Attendance(models.Model):
+    """Attendance record for an individual event registration."""
+
+    class Status(models.TextChoices):
+        PRESENT = "PRESENT", "Present"
+        ABSENT = "ABSENT", "Absent"
+        EXCUSED = "EXCUSED", "Excused"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    registration = models.OneToOneField(
+        Registration, on_delete=models.CASCADE, related_name="attendance"
+    )
+    status = models.CharField(max_length=20, choices=Status.choices)
+    marked_at = models.DateTimeField(auto_now=True)
+    notes = models.TextField(blank=True)
+    marked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="marked_attendance_records",
+    )
+
+    def __str__(self):
+        return f"{self.registration} - {self.status}"
+
+
 class ParticipantSubstitution(models.Model):
     """Auditable record that one registered participant was replaced by another."""
 
