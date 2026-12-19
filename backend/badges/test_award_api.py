@@ -521,11 +521,19 @@ def test_admin_can_issue_credential_for_approved_award(
     assert credential.snapshot["issued_at"] == credential.issued_at.isoformat()
 
 
+@pytest.mark.parametrize(
+    "award_status",
+    [BadgeAward.Status.PENDING, BadgeAward.Status.REJECTED],
+)
 def test_credential_cannot_be_issued_for_pending_or_rejected_award(
-    api_client, admin, student, event
+    api_client, admin, student, event, award_status
 ):
     event_badge = make_event_badge(event, admin)
-    award = BadgeAward.objects.create(event_badge=event_badge, student=student)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=award_status,
+    )
     api_client.force_authenticate(user=admin)
 
     response = api_client.post(credential_issue_url(award), {}, format="json")
