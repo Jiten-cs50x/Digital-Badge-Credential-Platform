@@ -88,7 +88,7 @@ def test_admin_can_assign_template_to_event(api_client, admin, event):
     )
 
     assert response.status_code == status.HTTP_201_CREATED
-    assert response.data["event"] == str(event.pk)
+    assert str(response.data["event"]) == str(event.pk)
     assert response.data["badge_template_name"] == "Participation"
     assert EventBadge.objects.filter(event=event, badge_template=template).exists()
 
