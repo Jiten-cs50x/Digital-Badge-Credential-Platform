@@ -2,7 +2,7 @@ import pytest
 from django.urls import reverse
 from rest_framework import status
 
-from badges.models import BadgeAward, BadgeTemplate, EventBadge
+from badges.models import BadgeAward, BadgeTemplate, Credential, EventBadge
 from registrations.models import Attendance, Registration
 
 pytestmark = pytest.mark.django_db
@@ -488,3 +488,188 @@ def test_student_cannot_bulk_review_awards(
     assert response.status_code == status.HTTP_403_FORBIDDEN
     award.refresh_from_db()
     assert award.status == BadgeAward.Status.PENDING
+
+
+
+def credential_issue_url(award):
+    return reverse("badge-award-issue-credential", kwargs={"award_id": award.pk})
+
+
+def test_admin_can_issue_credential_for_approved_award(
+    api_client, admin, student, event
+):
+    event_badge = make_event_badge(event, admin, name="Outstanding Contributor")
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+        reviewed_by=admin,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(credential_issue_url(award), {}, format="json")
+
+    assert response.status_code == status.HTTP_201_CREATED
+    credential = Credential.objects.get(badge_award=award)
+    assert response.data["public_id"] == str(credential.public_id)
+    assert credential.snapshot["badge_name"] == "Outstanding Contributor"
+    assert credential.snapshot["event_title"] == event.title
+    assert credential.snapshot["student_name"] == student.get_full_name().strip() or "Student"
+    assert credential.snapshot["issued_at"] == credential.issued_at.isoformat()
+
+
+def test_credential_cannot_be_issued_for_pending_or_rejected_award(
+    api_client, admin, student, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(event_badge=event_badge, student=student)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(credential_issue_url(award), {}, format="json")
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert not Credential.objects.filter(badge_award=award).exists()
+
+
+def test_credential_issuance_is_idempotent(
+    api_client, admin, student, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    api_client.force_authenticate(user=admin)
+
+    first = api_client.post(credential_issue_url(award), {}, format="json")
+    second = api_client.post(credential_issue_url(award), {}, format="json")
+
+    assert first.status_code == status.HTTP_201_CREATED
+    assert second.status_code == status.HTTP_200_OK
+    assert first.data["public_id"] == second.data["public_id"]
+    assert Credential.objects.filter(badge_award=award).count() == 1
+
+
+def test_student_cannot_issue_credentials(
+    api_client, student, another_student, admin, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=another_student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    api_client.force_authenticate(user=student)
+
+    response = api_client.post(credential_issue_url(award), {}, format="json")
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert not Credential.objects.filter(badge_award=award).exists()
+
+
+def test_unauthenticated_user_cannot_issue_credentials(
+    api_client, student, admin, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+
+    response = api_client.post(credential_issue_url(award), {}, format="json")
+
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    assert not Credential.objects.filter(badge_award=award).exists()
+
+
+def test_student_can_list_only_their_own_credentials(
+    api_client, admin, student, another_student, event
+):
+    event_badge = make_event_badge(event, admin)
+    own_award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    other_award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=another_student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    own_credential = Credential.objects.create(badge_award=own_award)
+    Credential.objects.create(badge_award=other_award)
+    api_client.force_authenticate(user=student)
+
+    response = api_client.get(reverse("my-credentials"))
+
+    assert response.status_code == status.HTTP_200_OK
+    assert len(response.data) == 1
+    assert response.data[0]["id"] == str(own_credential.pk)
+
+
+def test_public_verification_returns_valid_credential_without_login(
+    api_client, admin, student, event
+):
+    event_badge = make_event_badge(event, admin, name="Verified Achievement")
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    credential = Credential.objects.create(
+        badge_award=award,
+        snapshot={"student_name": "Test Student", "badge_name": "Verified Achievement"},
+    )
+
+    response = api_client.get(
+        reverse(
+            "public-credential-verification",
+            kwargs={"public_id": credential.public_id},
+        )
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data["is_valid"] is True
+    assert response.data["is_revoked"] is False
+    assert response.data["snapshot"]["badge_name"] == "Verified Achievement"
+
+
+def test_public_verification_identifies_revoked_credential(
+    api_client, admin, student, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    credential = Credential.objects.create(
+        badge_award=award,
+        is_revoked=True,
+        revoked_at=__import__("django.utils.timezone", fromlist=["now"]).now(),
+        revoked_by=admin,
+        revocation_reason="Issued in error.",
+    )
+
+    response = api_client.get(
+        reverse(
+            "public-credential-verification",
+            kwargs={"public_id": credential.public_id},
+        )
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data["is_valid"] is False
+    assert response.data["is_revoked"] is True
+
+
+def test_public_verification_returns_404_for_unknown_identifier(api_client):
+    from uuid import uuid4
+
+    response = api_client.get(
+        reverse("public-credential-verification", kwargs={"public_id": uuid4()})
+    )
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
