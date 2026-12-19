@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from accounts.models import User
-from .models import BadgeAward, BadgeTemplate, EventBadge
+from .models import BadgeAward, BadgeTemplate, Credential, EventBadge
 
 
 class BadgeTemplateSerializer(serializers.ModelSerializer):
@@ -182,8 +182,6 @@ class BulkBadgeAwardReviewSerializer(BadgeAwardReviewSerializer):
 
 class CredentialSerializer(serializers.ModelSerializer):
     class Meta:
-        from .models import Credential
-
         model = Credential
         fields = [
             "id",
