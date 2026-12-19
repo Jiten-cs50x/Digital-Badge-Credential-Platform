@@ -15,6 +15,7 @@ from .models import (
     Team,
     TeamMembership,
     TeamMembershipSubstitution,
+    TeamMembershipAddition,
 )
 from .serializers import (
     AttendanceWriteSerializer,
@@ -25,6 +26,7 @@ from .serializers import (
     TeamCreateSerializer,
     TeamInviteSerializer,
     TeamMemberChangeSerializer,
+    TeamMemberSubstitutionSerializer,
     TeamMembershipSerializer,
     TeamReviewSerializer,
     TeamSerializer,
@@ -300,7 +302,7 @@ class TeamViewSet(viewsets.ModelViewSet):
         """Replace an accepted team member without consuming another team/event slot."""
         if not is_platform_admin(request.user):
             return Response({"detail": "Only administrators can substitute team members."}, status=403)
-        serializer = TeamMemberChangeSerializer(data=request.data)
+        serializer = TeamMemberSubstitutionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         replacement_student = serializer.validated_data["student_id"]
         reason = serializer.validated_data["reason"]
@@ -312,11 +314,8 @@ class TeamViewSet(viewsets.ModelViewSet):
                 return Response({"detail": "Only pending or approved teams can have members substituted."}, status=400)
             original = get_object_or_404(
                 TeamMembership.objects.select_for_update().select_related("student"),
+                pk=serializer.validated_data["original_membership_id"],
                 team=team, status=TeamMembership.Status.ACCEPTED,
-            ) if request.data.get("original_membership_id") is None else get_object_or_404(
-                TeamMembership.objects.select_for_update().select_related("student"),
-                pk=request.data.get("original_membership_id"), team=team,
-                status=TeamMembership.Status.ACCEPTED,
             )
             if original.student_id == replacement_student.pk:
                 return Response({"detail": "A member cannot replace themselves."}, status=400)
@@ -403,6 +402,10 @@ class TeamViewSet(viewsets.ModelViewSet):
                     reviewed_by=request.user, reviewed_at=timezone.now(),
                     review_notes=f"Admin-added to team {team.name}. Reason: {reason}",
                 )
+            TeamMembershipAddition.objects.create(
+                event=event, team=team, membership=membership,
+                added_by=request.user, reason=reason,
+            )
         return Response(TeamMembershipSerializer(membership).data, status=201)
 
     @action(detail=True, methods=["post"])
