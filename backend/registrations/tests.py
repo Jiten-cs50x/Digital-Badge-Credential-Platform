@@ -59,7 +59,8 @@ class RegistrationCapacityAndWaitlistTests(APITestCase):
         self.assertEqual(waitlisted.status, Registration.Status.APPROVED)
 
     def test_admin_cannot_admit_waitlisted_student_when_full(self):
-        Registration.objects.create(event=self.event, student=self.student, status=Registration.Status.APPROVED)
+        self.pending.status = Registration.Status.APPROVED
+        self.pending.save(update_fields=["status"])
         waitlisted = Registration.objects.create(event=self.event, student=self.waitlisted_student, status=Registration.Status.WAITLISTED)
         self.client.force_authenticate(self.admin)
         response = self.client.post(reverse("registration-admit", kwargs={"pk": waitlisted.pk}), {}, format="json")
