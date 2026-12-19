@@ -1,6 +1,12 @@
 from django.contrib import admin
 
-from .models import Attendance, ParticipantSubstitution, Registration
+from .models import (
+    Attendance,
+    ParticipantSubstitution,
+    Registration,
+    Team,
+    TeamMembership,
+)
 
 
 @admin.register(Registration)
@@ -57,6 +63,86 @@ class ParticipantSubstitutionAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class TeamMembershipInline(admin.TabularInline):
+    model = TeamMembership
+    extra = 0
+    readonly_fields = (
+        "student",
+        "role",
+        "status",
+        "invited_by",
+        "responded_at",
+        "created_at",
+        "updated_at",
+    )
+    can_delete = False
+    max_num = 0
+
+
+@admin.register(Team)
+class TeamAdmin(admin.ModelAdmin):
+    list_display = (
+        "name",
+        "event",
+        "leader",
+        "status",
+        "created_at",
+        "reviewed_by",
+    )
+    list_filter = ("status", "event", "created_at")
+    search_fields = ("name", "leader__email", "event__title")
+    readonly_fields = (
+        "id",
+        "event",
+        "name",
+        "leader",
+        "status",
+        "submitted_at",
+        "reviewed_at",
+        "reviewed_by",
+        "review_notes",
+        "created_at",
+        "updated_at",
+    )
+    inlines = [TeamMembershipInline]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return True
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(TeamMembership)
+class TeamMembershipAdmin(admin.ModelAdmin):
+    list_display = ("team", "student", "role", "status", "invited_by", "created_at")
+    list_filter = ("role", "status", "team__event")
+    search_fields = ("team__name", "student__email", "invited_by__email")
+    readonly_fields = (
+        "id",
+        "team",
+        "student",
+        "role",
+        "status",
+        "invited_by",
+        "responded_at",
+        "created_at",
+        "updated_at",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return True
 
     def has_delete_permission(self, request, obj=None):
         return False
