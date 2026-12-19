@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from accounts.models import User
-from .models import BadgeAward, BadgeTemplate, Credential, EventBadge
+from .models import BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge
 
 
 class BadgeTemplateSerializer(serializers.ModelSerializer):
@@ -38,10 +38,69 @@ class BadgeTemplateSerializer(serializers.ModelSerializer):
         return value
 
 
+
+class CertificateTemplateSerializer(serializers.ModelSerializer):
+    created_by_email = serializers.EmailField(source="created_by.email", read_only=True)
+
+    class Meta:
+        model = CertificateTemplate
+        fields = [
+            "id", "name", "description", "background_image", "field_positions",
+            "is_active", "created_by", "created_by_email", "created_at", "updated_at",
+        ]
+        read_only_fields = [
+            "id", "created_by", "created_by_email", "created_at", "updated_at",
+        ]
+
+    def validate_field_positions(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Field positions must be a JSON object.")
+        allowed_fields = {
+            "student_name", "event_title", "badge_name", "issued_at", "credential_id",
+        }
+        for field_name, config in value.items():
+            if field_name not in allowed_fields:
+                raise serializers.ValidationError(f"Unsupported certificate field: {field_name}.")
+            if not isinstance(config, dict):
+                raise serializers.ValidationError(f"Position for {field_name} must be an object.")
+            for coordinate in ("x", "y"):
+                coordinate_value = config.get(coordinate)
+                if not isinstance(coordinate_value, (int, float)) or not 0 <= coordinate_value <= 100:
+                    raise serializers.ValidationError(
+                        f"{field_name}.{coordinate} must be a number between 0 and 100."
+                    )
+            if "font_size" in config and (
+                not isinstance(config["font_size"], int) or not 8 <= config["font_size"] <= 200
+            ):
+                raise serializers.ValidationError(
+                    f"{field_name}.font_size must be an integer between 8 and 200."
+                )
+            if config.get("align", "center") not in {"left", "center", "right"}:
+                raise serializers.ValidationError(
+                    f"{field_name}.align must be left, center, or right."
+                )
+            color = config.get("color", "#000000")
+            if not isinstance(color, str) or not (
+                len(color) == 7 and color.startswith("#")
+                and all(char in "0123456789abcdefABCDEF" for char in color[1:])
+            ):
+                raise serializers.ValidationError(
+                    f"{field_name}.color must be a hex color such as #000000."
+                )
+        return value
+
+
 class EventBadgeSerializer(serializers.ModelSerializer):
     badge_template_name = serializers.CharField(
         source="badge_template.name",
         read_only=True,
+    )
+    certificate_template_name = serializers.CharField(
+        source="certificate_template.name", read_only=True, allow_null=True
+    )
+    certificate_template = serializers.PrimaryKeyRelatedField(
+        queryset=CertificateTemplate.objects.filter(is_active=True),
+        required=False, allow_null=True,
     )
     event_title = serializers.CharField(source="event.title", read_only=True)
     badge_template = serializers.PrimaryKeyRelatedField(
@@ -56,6 +115,8 @@ class EventBadgeSerializer(serializers.ModelSerializer):
             "event_title",
             "badge_template",
             "badge_template_name",
+            "certificate_template",
+            "certificate_template_name",
             "eligibility_rules",
             "is_active",
             "created_at",
@@ -65,6 +126,7 @@ class EventBadgeSerializer(serializers.ModelSerializer):
             "event",
             "event_title",
             "badge_template_name",
+            "certificate_template_name",
             "created_at",
         ]
 
