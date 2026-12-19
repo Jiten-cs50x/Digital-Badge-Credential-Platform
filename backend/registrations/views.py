@@ -392,6 +392,10 @@ class TeamViewSet(viewsets.ModelViewSet):
                 team.memberships.filter(status=TeamMembership.Status.INVITED).update(
                     status=TeamMembership.Status.DECLINED, responded_at=timezone.now()
                 )
+            if new_status == Team.Status.REJECTED:
+                team.memberships.filter(status=TeamMembership.Status.INVITED).update(
+                    status=TeamMembership.Status.DECLINED, responded_at=timezone.now()
+                )
             team.status = new_status
             team.reviewed_by = request.user
             team.reviewed_at = timezone.now()
