@@ -79,3 +79,9 @@ class RegistrationReviewSerializer(serializers.Serializer):
         ]
     )
     review_notes = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class RegistrationAdmitSerializer(serializers.Serializer):
+    """Validate optional notes when an administrator admits a waitlisted student."""
+
+    review_notes = serializers.CharField(required=False, allow_blank=True, default="")
