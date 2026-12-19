@@ -163,3 +163,28 @@ def test_student_cannot_assign_badges_to_event(api_client, student, event, admin
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
     assert EventBadge.objects.count() == 0
+
+
+def test_admin_can_deactivate_event_badge_assignment(api_client, admin, event):
+    template = BadgeTemplate.objects.create(
+        name="Event Assignment Deactivation",
+        created_by=admin,
+    )
+    event_badge = EventBadge.objects.create(
+        event=event,
+        badge_template=template,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.patch(
+        reverse(
+            "event-badge-detail",
+            kwargs={"event_slug": event.slug, "pk": event_badge.pk},
+        ),
+        {"is_active": False},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    event_badge.refresh_from_db()
+    assert event_badge.is_active is False
