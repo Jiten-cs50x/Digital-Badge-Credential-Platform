@@ -1,4 +1,5 @@
 from io import BytesIO
+import json
 
 import pytest
 from PIL import Image
@@ -210,10 +211,10 @@ def test_admin_can_upload_certificate_template(api_client, admin):
             "name": "Standard Certificate",
             "description": "Landscape event certificate.",
             "background_image": make_certificate_image(),
-            "field_positions": {
+            "field_positions": json.dumps({
                 "student_name": {"x": 50, "y": 48, "font_size": 40},
                 "event_title": {"x": 50, "y": 65},
-            },
+            }),
         },
         format="multipart",
     )
@@ -246,7 +247,7 @@ def test_certificate_template_rejects_invalid_field_coordinates(api_client, admi
         {
             "name": "Invalid Layout",
             "background_image": make_certificate_image(),
-            "field_positions": {"student_name": {"x": 140, "y": 50}},
+            "field_positions": json.dumps({"student_name": {"x": 140, "y": 50}}),
         },
         format="multipart",
     )
