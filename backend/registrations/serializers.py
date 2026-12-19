@@ -1,12 +1,11 @@
 from rest_framework import serializers
 
 from accounts.models import User
-from .models import Attendance, Registration
+from events.models import Event
+from .models import Attendance, Registration, Team, TeamMembership
 
 
 class RegistrationCreateSerializer(serializers.Serializer):
-    """Validate student registration data."""
-
     answers = serializers.JSONField(required=False, default=dict)
 
     def validate_answers(self, value):
@@ -95,6 +94,75 @@ class RegistrationReviewSerializer(serializers.Serializer):
 
 
 class RegistrationAdmitSerializer(serializers.Serializer):
-    """Validate optional notes when an administrator admits a waitlisted student."""
-
     review_notes = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class TeamCreateSerializer(serializers.Serializer):
+    event = serializers.UUIDField()
+    name = serializers.CharField(max_length=100, trim_whitespace=True)
+
+    def validate_name(self, value):
+        if not value:
+            raise serializers.ValidationError("Team name cannot be blank.")
+        return value
+
+    def validate_event(self, value):
+        try:
+            return Event.objects.get(pk=value)
+        except Event.DoesNotExist:
+            raise serializers.ValidationError("Event does not exist.")
+
+
+class TeamInviteSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        try:
+            return User.objects.get(
+                email__iexact=value,
+                role=User.Role.STUDENT,
+                is_active=True,
+            )
+        except User.DoesNotExist:
+            raise serializers.ValidationError(
+                "No active student account exists for this email address."
+            )
+
+
+class TeamReviewSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=[Team.Status.APPROVED, Team.Status.REJECTED])
+    review_notes = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class TeamMembershipSerializer(serializers.ModelSerializer):
+    student_email = serializers.EmailField(source="student.email", read_only=True)
+
+    class Meta:
+        model = TeamMembership
+        fields = ["id", "student_email", "role", "status", "created_at", "responded_at"]
+        read_only_fields = fields
+
+
+class TeamSerializer(serializers.ModelSerializer):
+    event_title = serializers.CharField(source="event.title", read_only=True)
+    leader_email = serializers.EmailField(source="leader.email", read_only=True)
+    memberships = TeamMembershipSerializer(many=True, read_only=True)
+    accepted_member_count = serializers.SerializerMethodField()
+    reserved_slot_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Team
+        fields = [
+            "id", "event", "event_title", "name", "leader", "leader_email",
+            "status", "memberships", "accepted_member_count", "reserved_slot_count",
+            "submitted_at", "reviewed_at", "review_notes", "created_at",
+        ]
+        read_only_fields = fields
+
+    def get_accepted_member_count(self, obj):
+        return obj.memberships.filter(status=TeamMembership.Status.ACCEPTED).count()
+
+    def get_reserved_slot_count(self, obj):
+        return obj.memberships.filter(
+            status__in=[TeamMembership.Status.ACCEPTED, TeamMembership.Status.INVITED]
+        ).count()
