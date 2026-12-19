@@ -213,3 +213,278 @@ def test_student_cannot_generate_attendance_awards(api_client, student, admin, e
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
     assert BadgeAward.objects.count() == 0
+
+
+
+def review_url(award):
+    return reverse("badge-award-review", kwargs={"award_id": award.pk})
+
+
+def bulk_review_url():
+    return reverse("badge-award-bulk-review")
+
+
+def test_admin_can_approve_pending_award_and_records_review(
+    api_client, admin, student, event, make_registration
+):
+    event_badge = make_event_badge(event, admin)
+    make_registration(student, status=Registration.Status.APPROVED)
+    award = BadgeAward.objects.create(event_badge=event_badge, student=student)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        review_url(award),
+        {"status": BadgeAward.Status.APPROVED, "review_notes": "Verified."},
+        format="json",
+    )
+
+    award.refresh_from_db()
+    assert response.status_code == status.HTTP_200_OK
+    assert award.status == BadgeAward.Status.APPROVED
+    assert award.reviewed_by == admin
+    assert award.reviewed_at is not None
+    assert award.review_notes == "Verified."
+
+
+def test_admin_can_reject_pending_award(api_client, admin, student, event):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(event_badge=event_badge, student=student)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        review_url(award),
+        {"status": BadgeAward.Status.REJECTED},
+        format="json",
+    )
+
+    award.refresh_from_db()
+    assert response.status_code == status.HTTP_200_OK
+    assert award.status == BadgeAward.Status.REJECTED
+    assert award.reviewed_by == admin
+    assert award.reviewed_at is not None
+
+
+def test_student_cannot_review_award(api_client, student, admin, event):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(event_badge=event_badge, student=student)
+    api_client.force_authenticate(user=student)
+
+    response = api_client.post(
+        review_url(award),
+        {"status": BadgeAward.Status.APPROVED},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    award.refresh_from_db()
+    assert award.status == BadgeAward.Status.PENDING
+
+
+def test_unauthenticated_user_cannot_review_award(api_client, admin, student, event):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(event_badge=event_badge, student=student)
+
+    response = api_client.post(
+        review_url(award),
+        {"status": BadgeAward.Status.APPROVED},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    award.refresh_from_db()
+    assert award.status == BadgeAward.Status.PENDING
+
+
+def test_review_rejects_invalid_status(api_client, admin, student, event):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(event_badge=event_badge, student=student)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        review_url(award),
+        {"status": "PENDING"},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    award.refresh_from_db()
+    assert award.status == BadgeAward.Status.PENDING
+
+
+def test_review_rejects_already_reviewed_award(api_client, admin, student, event):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.REJECTED,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        review_url(award),
+        {"status": BadgeAward.Status.APPROVED},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    award.refresh_from_db()
+    assert award.status == BadgeAward.Status.REJECTED
+
+
+def test_admin_can_bulk_approve_pending_awards(
+    api_client, admin, student, another_student, event
+):
+    event_badge = make_event_badge(event, admin)
+    awards = [
+        BadgeAward.objects.create(event_badge=event_badge, student=student),
+        BadgeAward.objects.create(event_badge=event_badge, student=another_student),
+    ]
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        bulk_review_url(),
+        {
+            "award_ids": [str(award.pk) for award in awards],
+            "status": BadgeAward.Status.APPROVED,
+            "review_notes": "Batch verified.",
+        },
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data["reviewed_count"] == 2
+    for award in awards:
+        award.refresh_from_db()
+        assert award.status == BadgeAward.Status.APPROVED
+        assert award.reviewed_by == admin
+        assert award.reviewed_at is not None
+        assert award.review_notes == "Batch verified."
+
+
+def test_admin_can_bulk_reject_pending_awards(
+    api_client, admin, student, another_student, event
+):
+    event_badge = make_event_badge(event, admin)
+    awards = [
+        BadgeAward.objects.create(event_badge=event_badge, student=student),
+        BadgeAward.objects.create(event_badge=event_badge, student=another_student),
+    ]
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        bulk_review_url(),
+        {
+            "award_ids": [str(award.pk) for award in awards],
+            "status": BadgeAward.Status.REJECTED,
+        },
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data["reviewed_count"] == 2
+    assert all(
+        BadgeAward.objects.get(pk=award.pk).status == BadgeAward.Status.REJECTED
+        for award in awards
+    )
+
+
+def test_bulk_review_is_atomic_when_one_award_is_already_reviewed(
+    api_client, admin, student, another_student, event
+):
+    event_badge = make_event_badge(event, admin)
+    pending = BadgeAward.objects.create(event_badge=event_badge, student=student)
+    rejected = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=another_student,
+        status=BadgeAward.Status.REJECTED,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        bulk_review_url(),
+        {
+            "award_ids": [str(pending.pk), str(rejected.pk)],
+            "status": BadgeAward.Status.APPROVED,
+        },
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    pending.refresh_from_db()
+    rejected.refresh_from_db()
+    assert pending.status == BadgeAward.Status.PENDING
+    assert rejected.status == BadgeAward.Status.REJECTED
+    assert pending.reviewed_at is None
+
+
+def test_bulk_review_rejects_unknown_award_id_without_changes(
+    api_client, admin, student, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(event_badge=event_badge, student=student)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        bulk_review_url(),
+        {
+            "award_ids": [str(award.pk), "00000000-0000-0000-0000-000000000000"],
+            "status": BadgeAward.Status.APPROVED,
+        },
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    award.refresh_from_db()
+    assert award.status == BadgeAward.Status.PENDING
+
+
+def test_bulk_review_rejects_duplicate_ids(api_client, admin, student, event):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(event_badge=event_badge, student=student)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        bulk_review_url(),
+        {
+            "award_ids": [str(award.pk), str(award.pk)],
+            "status": BadgeAward.Status.APPROVED,
+        },
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    award.refresh_from_db()
+    assert award.status == BadgeAward.Status.PENDING
+
+
+def test_bulk_review_rejects_empty_award_list(api_client, admin):
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        bulk_review_url(),
+        {"award_ids": [], "status": BadgeAward.Status.APPROVED},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+
+def test_student_cannot_bulk_review_awards(
+    api_client, student, admin, another_student, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(event_badge=event_badge, student=another_student)
+    api_client.force_authenticate(user=student)
+
+    response = api_client.post(
+        bulk_review_url(),
+        {
+            "award_ids": [str(award.pk)],
+            "status": BadgeAward.Status.APPROVED,
+        },
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    award.refresh_from_db()
+    assert award.status == BadgeAward.Status.PENDING
