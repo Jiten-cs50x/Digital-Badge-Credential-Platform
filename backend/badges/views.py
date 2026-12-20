@@ -908,6 +908,7 @@ class MyCredentialListView(generics.ListAPIView):
 class PublicCredentialVerificationView(generics.RetrieveAPIView):
     """Public lookup by opaque credential identifier; revoked credentials remain visible."""
 
+    throttle_scope = "public_credential_verification"
     serializer_class = PublicCredentialVerificationSerializer
     permission_classes = [permissions.AllowAny]
     lookup_field = "public_id"
