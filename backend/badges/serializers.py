@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from accounts.models import User
+from config.upload_validation import validate_image_upload
 from .models import BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge
 
 
@@ -59,12 +60,12 @@ class CertificateTemplateSerializer(serializers.ModelSerializer):
         ]
 
     def validate_background_image(self, value):
-        allowed_types = {"image/png", "image/jpeg"}
-        if getattr(value, "content_type", None) not in allowed_types:
-            raise serializers.ValidationError("Upload a PNG or JPG certificate background.")
-        if value.size > 10 * 1024 * 1024:
-            raise serializers.ValidationError("Certificate background must be 10 MB or smaller.")
-        return value
+        return validate_image_upload(
+            value,
+            allowed_formats={"PNG", "JPEG"},
+            max_size=10 * 1024 * 1024,
+            label="Certificate background",
+        )
 
     def validate_field_positions(self, value):
         if not isinstance(value, dict):
