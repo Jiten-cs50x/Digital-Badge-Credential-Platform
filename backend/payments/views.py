@@ -42,7 +42,6 @@ class MyPaymentsView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = MyPaymentSerializer
 
-    @extend_schema(responses=MyPaymentSerializer(many=True))
     def get(self, request):
         if request.user.role != User.Role.STUDENT:
             raise PermissionDenied("Only students can view student payment obligations.")
@@ -121,7 +120,6 @@ class AccountsPaymentQueueView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = AccountsPaymentQueueSerializer
 
-    @extend_schema(responses=AccountsPaymentQueueSerializer(many=True))
     def get(self, request):
         require_accounts_user(request.user)
         submissions = PaymentSubmission.objects.filter(
