@@ -35,7 +35,6 @@ class BadgeTemplate(models.Model):
         return self.name
 
 
-
 class CertificateTemplate(models.Model):
     """Uploaded certificate artwork and coordinates for overlaid credential text."""
 
@@ -113,6 +112,16 @@ class BadgeAward(models.Model):
         ATTENDANCE = "ATTENDANCE", "Attendance"
         IMPORT = "IMPORT", "Import"
 
+    class Category(models.TextChoices):
+        PARTICIPATION = "PARTICIPATION", "Participation"
+        WINNER = "WINNER", "Winner"
+        RUNNER_UP = "RUNNER_UP", "Runner-up"
+        FINALIST = "FINALIST", "Finalist"
+        VOLUNTEER = "VOLUNTEER", "Volunteer"
+        SPEAKER = "SPEAKER", "Speaker"
+        ORGANIZER = "ORGANIZER", "Organizer"
+        OTHER = "OTHER", "Other"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     event_badge = models.ForeignKey(
         EventBadge,
@@ -128,6 +137,11 @@ class BadgeAward(models.Model):
         max_length=20,
         choices=Status.choices,
         default=Status.PENDING,
+    )
+    category = models.CharField(
+        max_length=20,
+        choices=Category.choices,
+        default=Category.PARTICIPATION,
     )
     eligibility_reason = models.TextField(blank=True)
     source = models.CharField(
@@ -167,6 +181,10 @@ class BadgeAward(models.Model):
 class Credential(models.Model):
     """Issued, publicly verifiable credential for one approved award."""
 
+    class IssuanceMethod(models.TextChoices):
+        AWARD = "AWARD", "Approved award"
+        MANUAL = "MANUAL", "Manual issuance"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     badge_award = models.OneToOneField(
         BadgeAward,
@@ -175,6 +193,18 @@ class Credential(models.Model):
     )
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     issued_at = models.DateTimeField(default=timezone.now, editable=False)
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="issued_credentials",
+    )
+    issuance_method = models.CharField(
+        max_length=20,
+        choices=IssuanceMethod.choices,
+        default=IssuanceMethod.AWARD,
+    )
     # Immutable presentation snapshot so later profile/template edits do not
     # rewrite the details represented by an already-issued credential.
     snapshot = models.JSONField(default=dict)
@@ -194,4 +224,4 @@ class Credential(models.Model):
         indexes = [models.Index(fields=["is_revoked", "issued_at"], name="badges_cre_is_revo_2d91f0_idx")]
 
     def __str__(self):
-        return f"Credential {self.public_id}" 
+        return f"Credential {self.public_id}"
