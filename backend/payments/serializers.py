@@ -3,6 +3,8 @@ from datetime import date
 from decimal import Decimal
 
 from rest_framework import serializers
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
 
 from .models import Payment, PaymentSubmission
 
@@ -127,14 +129,17 @@ class AccountsPaymentQueueSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    @extend_schema_field(OpenApiTypes.STR)
     def get_event_title(self, obj):
         if obj.payment.registration_id:
             return obj.payment.registration.event.title
         return obj.payment.team.event.title
 
+    @extend_schema_field(OpenApiTypes.STR)
     def get_owner_type(self, obj):
         return "REGISTRATION" if obj.payment.registration_id else "TEAM"
 
+    @extend_schema_field(OpenApiTypes.STR)
     def get_owner_label(self, obj):
         if obj.payment.registration_id:
             return obj.payment.registration.student.email
