@@ -23,7 +23,6 @@ def env_bool(name, default=False):
 
 
 def env_list(name, default=None):
-    """Read a comma-separated environment variable as a list."""
     value = os.getenv(name)
     if value is None:
         return default or []
@@ -138,8 +137,14 @@ REST_FRAMEWORK = {
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "The Software Society - Digital Credentials API",
-    "DESCRIPTION": "API for managing events, registrations and digital credentials.",
+    "DESCRIPTION": (
+        "Versioned backend API for event management, individual and team "
+        "registrations, payment evidence and review, badge awards, digital "
+        "credential issuance, replacement, revocation and public verification. "
+        "Endpoints document their authentication and role requirements."
+    ),
     "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
 }
 
 # Cross-origin and CSRF configuration.
