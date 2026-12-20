@@ -9,6 +9,7 @@ def build_credential_snapshot(award, issued_at):
     return {
         "student_name": student_name,
         "badge_name": template.name,
+        "award_category": award.get_category_display(),
         "badge_description": template.description,
         "badge_image_url": template.image_url,
         "event_title": award.event_badge.event.title,
@@ -41,6 +42,7 @@ DEFAULT_CERTIFICATE_POSITIONS = {
     "student_name": {"x": 50, "y": 48, "font_size": 42, "align": "center", "color": "#202020"},
     "event_title": {"x": 50, "y": 62, "font_size": 24, "align": "center", "color": "#202020"},
     "badge_name": {"x": 50, "y": 70, "font_size": 22, "align": "center", "color": "#202020"},
+    "award_category": {"x": 50, "y": 76, "font_size": 18, "align": "center", "color": "#303030"},
     "issued_at": {"x": 50, "y": 82, "font_size": 16, "align": "center", "color": "#404040"},
     "credential_id": {"x": 50, "y": 90, "font_size": 10, "align": "center", "color": "#404040"},
 }
@@ -54,6 +56,7 @@ def build_certificate_values(credential):
         "student_name": snapshot.get("student_name", "Student"),
         "event_title": snapshot.get("event_title", ""),
         "badge_name": snapshot.get("badge_name", ""),
+        "award_category": snapshot.get("award_category", ""),
         "issued_at": credential.issued_at.strftime("%d %B %Y"),
         "credential_id": str(credential.public_id),
     }
