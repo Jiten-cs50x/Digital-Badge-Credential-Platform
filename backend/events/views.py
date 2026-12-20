@@ -31,7 +31,11 @@ class EventViewSet(viewsets.ModelViewSet):
         queryset = Event.objects.select_related("created_by")
         user = self.request.user
 
-        if not (user.is_authenticated and user.role in ["SUPER_ADMIN", "ADMIN"]):
+        if not (
+            user.is_authenticated
+            and user.is_active
+            and user.role in ["SUPER_ADMIN", "ADMIN"]
+        ):
             queryset = queryset.filter(status=Event.Status.PUBLISHED)
 
         status_filter = self.request.query_params.get("status")
