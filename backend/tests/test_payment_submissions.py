@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -18,8 +17,7 @@ User = get_user_model()
 
 
 @pytest.fixture
-def submission_setup(db, settings, tmp_path):
-    settings.PRIVATE_MEDIA_ROOT = tmp_path / "private"
+def submission_setup(db):
     admin = User.objects.create_user(
         email="evidence-admin@example.com", password="test-password-123",
         role=User.Role.ADMIN,
@@ -92,7 +90,6 @@ def test_student_can_submit_payment_evidence(submission_setup):
     assert submission.status == PaymentSubmission.Status.PENDING
     assert submission.submitted_by == submission_setup["student"]
     assert payment.status == Payment.Status.PENDING
-    assert submission.receipt.storage.location == str(submission.receipt.storage.location)
     assert submission.audit_logs.filter(action="PAYMENT_EVIDENCE_SUBMITTED").exists()
 
 
@@ -172,10 +169,14 @@ def test_second_pending_submission_is_rejected(submission_setup):
 @pytest.mark.django_db
 def test_student_payment_list_does_not_expose_receipt_url(submission_setup):
     payment = submission_setup["payment"]
+    submission_setup["client"].post(
+        f"/api/v1/payments/{payment.pk}/submissions/", evidence_payload(), format="multipart",
+    )
     response = submission_setup["client"].get("/api/v1/payments/mine/")
     assert response.status_code == 200
     assert str(payment.pk) == response.data[0]["id"]
-    assert "receipt" not in response.data[0]["submissions"][0] if response.data[0]["submissions"] else True
+    assert response.data[0]["submissions"]
+    assert "receipt" not in response.data[0]["submissions"][0]
 
 
 @pytest.mark.django_db
