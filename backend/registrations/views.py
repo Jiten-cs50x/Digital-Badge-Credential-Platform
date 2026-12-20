@@ -8,7 +8,11 @@ from rest_framework.response import Response
 
 from accounts.models import User
 from events.models import Event
-from payments.models import EventPaymentConfig, Payment\nfrom payments.services import create_team_payment_obligation
+from payments.models import EventPaymentConfig, Payment
+from payments.services import (
+    create_individual_payment_obligation,
+    create_team_payment_obligation,
+)
 from .models import (
     Attendance,
     ParticipantSubstitution,
