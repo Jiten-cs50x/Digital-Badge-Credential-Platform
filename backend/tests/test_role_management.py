@@ -89,14 +89,13 @@ def test_super_admin_can_demote_admin(api_client, super_admin, admin):
     assert admin.role == User.Role.STUDENT
 
 
-def test_last_active_super_admin_cannot_be_demoted(api_client, super_admin):
+def test_super_admin_cannot_change_own_role(api_client, super_admin):
     api_client.force_authenticate(super_admin)
     response = api_client.post(
         reverse("assign_user_role", kwargs={"user_id": super_admin.pk}),
         {"role": User.Role.STUDENT},
         format="json",
     )
-    # Self-role changes are rejected before the last-super-admin safeguard.
     assert response.status_code == status.HTTP_403_FORBIDDEN
 
 
