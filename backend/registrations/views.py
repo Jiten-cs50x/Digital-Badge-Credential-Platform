@@ -391,6 +391,9 @@ class TeamViewSet(viewsets.ModelViewSet):
                 event=event, team=team, original_membership=original,
                 replacement_membership=replacement, changed_by=request.user, reason=reason,
             )
+            reconcile_team_payment_obligation(
+                team, actor=request.user, reason=f"Team member substituted: {reason}"
+            )
         return Response({
             "id": str(audit.pk), "team": str(team.pk), "reason": reason,
             "changed_by": request.user.email, "created_at": audit.created_at,
