@@ -146,14 +146,14 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "ENUM_NAME_OVERRIDES": {
-        "EventStatusEnum": "events.models.Event.Status.choices",
-        "RegistrationStatusEnum": "registrations.models.Registration.Status.choices",
-        "AttendanceStatusEnum": "registrations.models.Attendance.Status.choices",
-        "TeamStatusEnum": "registrations.models.Team.Status.choices",
-        "TeamMembershipStatusEnum": "registrations.models.TeamMembership.Status.choices",
-        "BadgeAwardStatusEnum": "badges.models.BadgeAward.Status.choices",
-        "PaymentStatusEnum": "payments.models.Payment.Status.choices",
-        "PaymentSubmissionStatusEnum": "payments.models.PaymentSubmission.Status.choices",
+        "EventStatusEnum": "events.models.EventStatusChoices",
+        "RegistrationStatusEnum": "registrations.models.RegistrationStatusChoices",
+        "AttendanceStatusEnum": "registrations.models.AttendanceStatusChoices",
+        "TeamStatusEnum": "registrations.models.TeamStatusChoices",
+        "TeamMembershipStatusEnum": "registrations.models.TeamMembershipStatusChoices",
+        "BadgeAwardStatusEnum": "badges.models.BadgeAwardStatusChoices",
+        "PaymentStatusEnum": "payments.models.PaymentStatusChoices",
+        "PaymentSubmissionStatusEnum": "payments.models.PaymentSubmissionStatusChoices",
     },
 }
 
