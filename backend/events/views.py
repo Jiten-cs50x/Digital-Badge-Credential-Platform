@@ -1,5 +1,8 @@
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from rest_framework.exceptions import ValidationError
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -28,10 +31,34 @@ class EventViewSet(viewsets.ModelViewSet):
         queryset = Event.objects.select_related("created_by")
         user = self.request.user
 
-        if user.is_authenticated and user.role in ["SUPER_ADMIN", "ADMIN"]:
-            return queryset
+        if not (user.is_authenticated and user.role in ["SUPER_ADMIN", "ADMIN"]):
+            queryset = queryset.filter(status=Event.Status.PUBLISHED)
 
-        return queryset.filter(status=Event.Status.PUBLISHED)
+        status_filter = self.request.query_params.get("status")
+        if status_filter:
+            if status_filter not in Event.Status.values:
+                raise ValidationError({"status": "Invalid event status."})
+            queryset = queryset.filter(status=status_filter)
+
+        starts_after = self.request.query_params.get("starts_after")
+        starts_before = self.request.query_params.get("starts_before")
+        for parameter, value, lookup in (
+            ("starts_after", starts_after, "starts_at__gte"),
+            ("starts_before", starts_before, "starts_at__lte"),
+        ):
+            if value:
+                parsed = parse_datetime(value)
+                if parsed is None:
+                    raise ValidationError({parameter: "Use a valid ISO 8601 date-time."})
+                queryset = queryset.filter(**{lookup: parsed})
+
+        search = self.request.query_params.get("search")
+        if search:
+            queryset = queryset.filter(
+                Q(title__icontains=search) | Q(venue__icontains=search)
+            )
+
+        return queryset
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
