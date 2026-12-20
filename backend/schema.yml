@@ -1,0 +1,3143 @@
+openapi: 3.0.3
+info:
+  title: The Software Society - Digital Credentials API
+  version: 1.0.0
+  description: Versioned backend API for event management, individual and team registrations,
+    payment evidence and review, badge awards, digital credential issuance, replacement,
+    revocation and public verification. Endpoints document their authentication and
+    role requirements.
+paths:
+  /api/v1/auth/login/:
+    post:
+      operationId: auth_login_create
+      description: |-
+        Takes a set of user credentials and returns an access and refresh JSON web
+        token pair to prove the authentication of those credentials.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPair'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPair'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPair'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenObtainPair'
+          description: ''
+  /api/v1/auth/me/:
+    get:
+      operationId: auth_me_retrieve
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/auth/token/refresh/:
+    post:
+      operationId: auth_token_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+  /api/v1/badge-awards/{award_id}/issue-credential/:
+    post:
+      operationId: badge_awards_issue_credential_create
+      description: Admin endpoint that issues a credential for an approved award.
+      parameters:
+      - in: path
+        name: award_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - badge-awards
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Credential'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Credential'
+          description: ''
+  /api/v1/badge-awards/{award_id}/review/:
+    post:
+      operationId: badge_awards_review_create
+      parameters:
+      - in: path
+        name: award_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - badge-awards
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BadgeAwardReview'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BadgeAwardReview'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BadgeAwardReview'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadgeAward'
+          description: ''
+  /api/v1/badge-awards/bulk-issue-credentials/:
+    post:
+      operationId: badge_awards_bulk_issue_credentials_create
+      description: Issue credentials for a batch of approved awards as one atomic
+        operation.
+      tags:
+      - badge-awards
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkCredentialIssue'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BulkCredentialIssue'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BulkCredentialIssue'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: Credential issuance counts and credentials.
+  /api/v1/badge-awards/bulk-review/:
+    post:
+      operationId: badge_awards_bulk_review_create
+      tags:
+      - badge-awards
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkBadgeAwardReview'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BulkBadgeAwardReview'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BulkBadgeAwardReview'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: Review count and updated badge awards.
+  /api/v1/badge-templates/:
+    get:
+      operationId: badge_templates_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - badge-templates
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBadgeTemplateList'
+          description: ''
+    post:
+      operationId: badge_templates_create
+      tags:
+      - badge-templates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BadgeTemplate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BadgeTemplate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BadgeTemplate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadgeTemplate'
+          description: ''
+  /api/v1/badge-templates/{id}/:
+    get:
+      operationId: badge_templates_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - badge-templates
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadgeTemplate'
+          description: ''
+    patch:
+      operationId: badge_templates_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - badge-templates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedBadgeTemplate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedBadgeTemplate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedBadgeTemplate'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadgeTemplate'
+          description: ''
+  /api/v1/certificate-templates/:
+    get:
+      operationId: certificate_templates_list
+      description: Admins upload and manage reusable certificate background designs.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - certificate-templates
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCertificateTemplateList'
+          description: ''
+    post:
+      operationId: certificate_templates_create
+      description: Admins upload and manage reusable certificate background designs.
+      tags:
+      - certificate-templates
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CertificateTemplate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CertificateTemplate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateTemplate'
+          description: ''
+  /api/v1/certificate-templates/{id}/:
+    get:
+      operationId: certificate_templates_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - certificate-templates
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateTemplate'
+          description: ''
+    patch:
+      operationId: certificate_templates_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - certificate-templates
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedCertificateTemplate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedCertificateTemplate'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateTemplate'
+          description: ''
+  /api/v1/certificate-templates/{id}/preview/:
+    get:
+      operationId: certificate_templates_preview_retrieve
+      description: Render a sample PDF so admins can check a template before assigning
+        it.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - certificate-templates
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/credentials/{credential_id}/certificate/:
+    get:
+      operationId: credentials_certificate_retrieve
+      description: Download a PDF generated from the template assigned to the student's
+        award.
+      parameters:
+      - in: path
+        name: credential_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - credentials
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/credentials/{credential_id}/replace/:
+    post:
+      operationId: credentials_replace_create
+      description: Reissue a credential while retaining the original public verification
+        record.
+      parameters:
+      - in: path
+        name: credential_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - credentials
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CredentialReplacement'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CredentialReplacement'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CredentialReplacement'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: Original and replacement credential records.
+  /api/v1/credentials/{credential_id}/revoke/:
+    post:
+      operationId: credentials_revoke_create
+      description: Allow platform administrators to revoke an issued credential.
+      parameters:
+      - in: path
+        name: credential_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - credentials
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CredentialRevocation'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CredentialRevocation'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CredentialRevocation'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: Revocation details for the credential.
+  /api/v1/credentials/my/:
+    get:
+      operationId: credentials_my_list
+      description: A student can view only credentials belonging to their own awards.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - credentials
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCredentialList'
+          description: ''
+  /api/v1/credentials/verify/{public_id}/:
+    get:
+      operationId: credentials_verify_retrieve
+      description: Public lookup by opaque credential identifier; revoked credentials
+        remain visible.
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - credentials
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicCredentialVerification'
+          description: ''
+  /api/v1/events/:
+    get:
+      operationId: events_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventList'
+          description: ''
+    post:
+      operationId: events_create
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Event'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Event'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Event'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+  /api/v1/events/{event_slug}/badges/:
+    get:
+      operationId: events_badges_list
+      parameters:
+      - in: path
+        name: event_slug
+        schema:
+          type: string
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventBadgeList'
+          description: ''
+    post:
+      operationId: events_badges_create
+      parameters:
+      - in: path
+        name: event_slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventBadge'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EventBadge'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EventBadge'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventBadge'
+          description: ''
+  /api/v1/events/{event_slug}/badges/{event_badge_id}/awards/:
+    get:
+      operationId: events_badges_awards_retrieve
+      parameters:
+      - in: path
+        name: event_badge_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: event_slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadgeAwardPaginatedResponse'
+          description: ''
+    post:
+      operationId: events_badges_awards_create
+      parameters:
+      - in: path
+        name: event_badge_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: event_slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualBadgeAwardCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ManualBadgeAwardCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ManualBadgeAwardCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadgeAward'
+          description: ''
+  /api/v1/events/{event_slug}/badges/{event_badge_id}/awards/generate-attendance/:
+    post:
+      operationId: events_badges_awards_generate_attendance_create
+      parameters:
+      - in: path
+        name: event_badge_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: event_slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/events/{event_slug}/badges/{event_badge_id}/credentials/issue-manual/:
+    post:
+      operationId: events_badges_credentials_issue_manual_create
+      description: Issue a credential directly to an eligible student, recording the
+        admin action.
+      parameters:
+      - in: path
+        name: event_badge_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: event_slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualCredentialIssue'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ManualCredentialIssue'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ManualCredentialIssue'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Credential'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Credential'
+          description: ''
+  /api/v1/events/{event_slug}/badges/{id}/:
+    get:
+      operationId: events_badges_retrieve
+      parameters:
+      - in: path
+        name: event_slug
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventBadge'
+          description: ''
+    patch:
+      operationId: events_badges_partial_update
+      parameters:
+      - in: path
+        name: event_slug
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEventBadge'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedEventBadge'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedEventBadge'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventBadge'
+          description: ''
+  /api/v1/events/{event_slug}/teams/{team_id}/badges/{event_badge_id}/issue-credentials/:
+    post:
+      operationId: events_teams_badges_issue_credentials_create
+      description: Issue one individual credential to every eligible member of an
+        approved team.
+      parameters:
+      - in: path
+        name: event_badge_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: event_slug
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: team_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamCredentialIssue'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TeamCredentialIssue'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TeamCredentialIssue'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: Team credential issuance counts and credentials.
+  /api/v1/events/{slug}/:
+    get:
+      operationId: events_retrieve
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+    patch:
+      operationId: events_partial_update
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEvent'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedEvent'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedEvent'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+  /api/v1/events/{slug}/register/:
+    post:
+      operationId: events_register_create
+      description: Register the logged-in student, without automatic waitlisting.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Event'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Event'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Event'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+  /api/v1/events/{slug}/waitlist/:
+    post:
+      operationId: events_waitlist_create
+      description: Allow administrators to add a student to an event's waitlist.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Event'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Event'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Event'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+  /api/v1/payments/{payment_id}/submissions/:
+    post:
+      operationId: payments_submissions_create
+      parameters:
+      - in: path
+        name: payment_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - payments
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PaymentSubmissionCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PaymentSubmissionCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          description: Payment evidence submission created.
+  /api/v1/payments/mine/:
+    get:
+      operationId: payments_mine_retrieve
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyPaymentsPaginatedResponse'
+          description: ''
+  /api/v1/payments/review-queue/:
+    get:
+      operationId: payments_review_queue_retrieve
+      description: Pending payment submissions visible only to Accounts staff.
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsPaymentQueuePaginatedResponse'
+          description: ''
+  /api/v1/payments/submissions/{submission_id}/receipt/:
+    get:
+      operationId: payments_submissions_receipt_retrieve
+      description: Serve private receipt evidence as an authenticated download for
+        Accounts staff.
+      parameters:
+      - in: path
+        name: submission_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/payments/submissions/{submission_id}/review/:
+    post:
+      operationId: payments_submissions_review_create
+      description: Accounts-only endpoint to verify or reject submitted payment evidence.
+      parameters:
+      - in: path
+        name: submission_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentReview'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PaymentReview'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PaymentReview'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: Reviewed payment submission details.
+  /api/v1/registrations/:
+    get:
+      operationId: registrations_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - registrations
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRegistrationList'
+          description: ''
+  /api/v1/registrations/{id}/:
+    get:
+      operationId: registrations_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this registration.
+        required: true
+      tags:
+      - registrations
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+          description: ''
+  /api/v1/registrations/{id}/admit/:
+    post:
+      operationId: registrations_admit_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this registration.
+        required: true
+      tags:
+      - registrations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Registration'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Registration'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Registration'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+          description: ''
+  /api/v1/registrations/{id}/attendance/:
+    post:
+      operationId: registrations_attendance_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this registration.
+        required: true
+      tags:
+      - registrations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Registration'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Registration'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Registration'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+          description: ''
+  /api/v1/registrations/{id}/cancel/:
+    post:
+      operationId: registrations_cancel_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this registration.
+        required: true
+      tags:
+      - registrations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Registration'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Registration'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Registration'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+          description: ''
+  /api/v1/registrations/{id}/review/:
+    post:
+      operationId: registrations_review_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this registration.
+        required: true
+      tags:
+      - registrations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Registration'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Registration'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Registration'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+          description: ''
+  /api/v1/registrations/{id}/substitute/:
+    post:
+      operationId: registrations_substitute_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this registration.
+        required: true
+      tags:
+      - registrations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Registration'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Registration'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Registration'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+          description: ''
+  /api/v1/registrations/me/:
+    get:
+      operationId: registrations_me_retrieve
+      tags:
+      - registrations
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+          description: ''
+  /api/v1/teams/:
+    get:
+      operationId: teams_list
+      description: Student team creation, invitations and admin team approval.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - teams
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTeamList'
+          description: ''
+    post:
+      operationId: teams_create
+      description: Student team creation, invitations and admin team approval.
+      tags:
+      - teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Team'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Team'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Team'
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+          description: ''
+  /api/v1/teams/{id}/:
+    get:
+      operationId: teams_retrieve
+      description: Student team creation, invitations and admin team approval.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this team.
+        required: true
+      tags:
+      - teams
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+          description: ''
+  /api/v1/teams/{id}/add_member/:
+    post:
+      operationId: teams_add_member_create
+      description: Add an extra accepted participant, consuming a new team/event slot.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this team.
+        required: true
+      tags:
+      - teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Team'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Team'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Team'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+          description: ''
+  /api/v1/teams/{id}/invite/:
+    post:
+      operationId: teams_invite_create
+      description: Student team creation, invitations and admin team approval.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this team.
+        required: true
+      tags:
+      - teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Team'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Team'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Team'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+          description: ''
+  /api/v1/teams/{id}/respond/:
+    post:
+      operationId: teams_respond_create
+      description: Student team creation, invitations and admin team approval.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this team.
+        required: true
+      tags:
+      - teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Team'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Team'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Team'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+          description: ''
+  /api/v1/teams/{id}/review/:
+    post:
+      operationId: teams_review_create
+      description: Student team creation, invitations and admin team approval.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this team.
+        required: true
+      tags:
+      - teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Team'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Team'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Team'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+          description: ''
+  /api/v1/teams/{id}/submit/:
+    post:
+      operationId: teams_submit_create
+      description: Student team creation, invitations and admin team approval.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this team.
+        required: true
+      tags:
+      - teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Team'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Team'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Team'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+          description: ''
+  /api/v1/teams/{id}/substitute_member/:
+    post:
+      operationId: teams_substitute_member_create
+      description: Replace an accepted team member without consuming another team/event
+        slot.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this team.
+        required: true
+      tags:
+      - teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Team'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Team'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Team'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+          description: ''
+components:
+  schemas:
+    AccountsPaymentQueue:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        payment_id:
+          type: string
+          format: uuid
+          readOnly: true
+        event_title:
+          type: string
+          readOnly: true
+        owner_type:
+          type: string
+          readOnly: true
+        owner_label:
+          type: string
+          readOnly: true
+        submitted_by_email:
+          type: string
+          format: email
+          readOnly: true
+        utr:
+          type: string
+          readOnly: true
+        amount_paid:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        amount_due:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        transaction_date:
+          type: string
+          format: date
+          readOnly: true
+        payer_name:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PaymentSubmissionStatusEnum'
+          readOnly: true
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount_due
+      - amount_paid
+      - currency
+      - event_title
+      - id
+      - owner_label
+      - owner_type
+      - payer_name
+      - payment_id
+      - status
+      - submitted_at
+      - submitted_by_email
+      - transaction_date
+      - utr
+    AccountsPaymentQueuePaginatedResponse:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountsPaymentQueue'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    BadgeAward:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        event_badge:
+          type: string
+          format: uuid
+          readOnly: true
+        event_title:
+          type: string
+          readOnly: true
+        badge_template_name:
+          type: string
+          readOnly: true
+        student:
+          type: integer
+          readOnly: true
+        student_email:
+          type: string
+          format: email
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/BadgeAwardStatusEnum'
+          readOnly: true
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryEnum'
+          readOnly: true
+        eligibility_reason:
+          type: string
+          readOnly: true
+        source:
+          allOf:
+          - $ref: '#/components/schemas/SourceEnum'
+          readOnly: true
+        reviewed_by:
+          type: integer
+          readOnly: true
+          nullable: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        review_notes:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - badge_template_name
+      - category
+      - created_at
+      - eligibility_reason
+      - event_badge
+      - event_title
+      - id
+      - review_notes
+      - reviewed_at
+      - reviewed_by
+      - source
+      - status
+      - student
+      - student_email
+      - updated_at
+    BadgeAwardPaginatedResponse:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BadgeAward'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    BadgeAwardReview:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/ReviewDecisionStatusEnum'
+        review_notes:
+          type: string
+          default: ''
+      required:
+      - status
+    BadgeAwardStatusEnum:
+      enum:
+      - PENDING
+      - APPROVED
+      - REJECTED
+      type: string
+      description: |-
+        * `PENDING` - Pending
+        * `APPROVED` - Approved
+        * `REJECTED` - Rejected
+    BadgeTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        image_url:
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 500
+          - type: string
+            maxLength: 0
+        criteria: {}
+        is_active:
+          type: boolean
+        created_by:
+          type: integer
+          readOnly: true
+        created_by_email:
+          type: string
+          format: email
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - created_by
+      - created_by_email
+      - id
+      - name
+      - updated_at
+    BulkBadgeAwardReview:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/ReviewDecisionStatusEnum'
+        review_notes:
+          type: string
+          default: ''
+        award_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 500
+      required:
+      - award_ids
+      - status
+    BulkCredentialIssue:
+      type: object
+      properties:
+        award_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 500
+      required:
+      - award_ids
+    CategoryEnum:
+      enum:
+      - PARTICIPATION
+      - WINNER
+      - RUNNER_UP
+      - FINALIST
+      - VOLUNTEER
+      - SPEAKER
+      - ORGANIZER
+      - OTHER
+      type: string
+      description: |-
+        * `PARTICIPATION` - Participation
+        * `WINNER` - Winner
+        * `RUNNER_UP` - Runner-up
+        * `FINALIST` - Finalist
+        * `VOLUNTEER` - Volunteer
+        * `SPEAKER` - Speaker
+        * `ORGANIZER` - Organizer
+        * `OTHER` - Other
+    CertificateTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        background_image:
+          type: string
+          format: uri
+        field_positions: {}
+        is_active:
+          type: boolean
+        created_by:
+          type: integer
+          readOnly: true
+        created_by_email:
+          type: string
+          format: email
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - background_image
+      - created_at
+      - created_by
+      - created_by_email
+      - id
+      - name
+      - updated_at
+    Credential:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        issued_at:
+          type: string
+          format: date-time
+          readOnly: true
+        issued_by:
+          type: integer
+          readOnly: true
+          nullable: true
+        issuance_method:
+          allOf:
+          - $ref: '#/components/schemas/IssuanceMethodEnum'
+          readOnly: true
+        replaces:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        replacement_reason:
+          type: string
+          readOnly: true
+        snapshot:
+          readOnly: true
+        is_revoked:
+          type: boolean
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - id
+      - is_revoked
+      - issuance_method
+      - issued_at
+      - issued_by
+      - public_id
+      - replacement_reason
+      - replaces
+      - revoked_at
+      - snapshot
+    CredentialReplacement:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+      required:
+      - reason
+    CredentialRevocation:
+      type: object
+      description: Validate the administrator's reason for revoking a credential.
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+      required:
+      - reason
+    Event:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          maxLength: 200
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        description:
+          type: string
+        venue:
+          type: string
+          maxLength: 255
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        registration_opens_at:
+          type: string
+          format: date-time
+        registration_closes_at:
+          type: string
+          format: date-time
+        capacity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+          description: Leave empty for unlimited registrations.
+        team_registration_enabled:
+          type: boolean
+          description: Allow students to create teams for this event.
+        min_team_size:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: Minimum number of accepted team members, including the leader.
+        max_team_size:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: Maximum number of accepted and invited team members, including
+            the leader.
+        status:
+          $ref: '#/components/schemas/EventStatusEnum'
+        created_by:
+          type: integer
+          readOnly: true
+        created_by_email:
+          type: string
+          format: email
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - created_by
+      - created_by_email
+      - description
+      - ends_at
+      - id
+      - registration_closes_at
+      - registration_opens_at
+      - slug
+      - starts_at
+      - title
+      - updated_at
+      - venue
+    EventBadge:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        event:
+          type: string
+          format: uuid
+          readOnly: true
+        event_title:
+          type: string
+          readOnly: true
+        badge_template:
+          type: string
+          format: uuid
+        badge_template_name:
+          type: string
+          readOnly: true
+        certificate_template:
+          type: string
+          format: uuid
+          nullable: true
+        certificate_template_name:
+          type: string
+          readOnly: true
+          nullable: true
+        eligibility_rules: {}
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - badge_template
+      - badge_template_name
+      - certificate_template_name
+      - created_at
+      - event
+      - event_title
+      - id
+    EventStatusEnum:
+      enum:
+      - DRAFT
+      - PUBLISHED
+      - COMPLETED
+      - CANCELLED
+      type: string
+      description: |-
+        * `DRAFT` - Draft
+        * `PUBLISHED` - Published
+        * `COMPLETED` - Completed
+        * `CANCELLED` - Cancelled
+    IssuanceMethodEnum:
+      enum:
+      - AWARD
+      - MANUAL
+      - REISSUE
+      type: string
+      description: |-
+        * `AWARD` - Approved award
+        * `MANUAL` - Manual issuance
+        * `REISSUE` - Replacement issuance
+    ManualBadgeAwardCreate:
+      type: object
+      properties:
+        student_id:
+          type: integer
+        eligibility_reason:
+          type: string
+          default: ''
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryEnum'
+          default: PARTICIPATION
+      required:
+      - student_id
+    ManualCredentialIssue:
+      type: object
+      properties:
+        student_id:
+          type: integer
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryEnum'
+          default: PARTICIPATION
+        reason:
+          type: string
+          default: ''
+          maxLength: 1000
+      required:
+      - student_id
+    MyPayment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        registration:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        team:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        event_title:
+          type: string
+          readOnly: true
+        team_name:
+          type: string
+          readOnly: true
+        amount_due:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        upi_id_snapshot:
+          type: string
+          readOnly: true
+        instructions_snapshot:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PaymentStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        submissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentSubmissionRead'
+          readOnly: true
+      required:
+      - amount_due
+      - created_at
+      - currency
+      - event_title
+      - id
+      - instructions_snapshot
+      - registration
+      - status
+      - submissions
+      - team
+      - team_name
+      - upi_id_snapshot
+    MyPaymentsPaginatedResponse:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyPayment'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    PaginatedBadgeTemplateList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BadgeTemplate'
+    PaginatedCertificateTemplateList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CertificateTemplate'
+    PaginatedCredentialList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Credential'
+    PaginatedEventBadgeList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventBadge'
+    PaginatedEventList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+    PaginatedRegistrationList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Registration'
+    PaginatedTeamList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Team'
+    PatchedBadgeTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        image_url:
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 500
+          - type: string
+            maxLength: 0
+        criteria: {}
+        is_active:
+          type: boolean
+        created_by:
+          type: integer
+          readOnly: true
+        created_by_email:
+          type: string
+          format: email
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedCertificateTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        background_image:
+          type: string
+          format: uri
+        field_positions: {}
+        is_active:
+          type: boolean
+        created_by:
+          type: integer
+          readOnly: true
+        created_by_email:
+          type: string
+          format: email
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          maxLength: 200
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        description:
+          type: string
+        venue:
+          type: string
+          maxLength: 255
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        registration_opens_at:
+          type: string
+          format: date-time
+        registration_closes_at:
+          type: string
+          format: date-time
+        capacity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+          description: Leave empty for unlimited registrations.
+        team_registration_enabled:
+          type: boolean
+          description: Allow students to create teams for this event.
+        min_team_size:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: Minimum number of accepted team members, including the leader.
+        max_team_size:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: Maximum number of accepted and invited team members, including
+            the leader.
+        status:
+          $ref: '#/components/schemas/EventStatusEnum'
+        created_by:
+          type: integer
+          readOnly: true
+        created_by_email:
+          type: string
+          format: email
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedEventBadge:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        event:
+          type: string
+          format: uuid
+          readOnly: true
+        event_title:
+          type: string
+          readOnly: true
+        badge_template:
+          type: string
+          format: uuid
+        badge_template_name:
+          type: string
+          readOnly: true
+        certificate_template:
+          type: string
+          format: uuid
+          nullable: true
+        certificate_template_name:
+          type: string
+          readOnly: true
+          nullable: true
+        eligibility_rules: {}
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PaymentReview:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/PaymentReviewStatusEnum'
+        review_notes:
+          type: string
+          default: ''
+          maxLength: 2000
+      required:
+      - status
+    PaymentReviewStatusEnum:
+      enum:
+      - VERIFIED
+      - REJECTED
+      type: string
+      description: |-
+        * `VERIFIED` - Verified
+        * `REJECTED` - Rejected
+    PaymentStatusEnum:
+      enum:
+      - PENDING
+      - VERIFIED
+      - REJECTED
+      - REFUND_PENDING
+      - REFUNDED
+      type: string
+      description: |-
+        * `PENDING` - Pending
+        * `VERIFIED` - Verified
+        * `REJECTED` - Rejected
+        * `REFUND_PENDING` - Refund pending
+        * `REFUNDED` - Refunded
+    PaymentSubmissionCreate:
+      type: object
+      properties:
+        utr:
+          type: string
+          maxLength: 64
+        amount_paid:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        transaction_date:
+          type: string
+          format: date
+        payer_name:
+          type: string
+          maxLength: 255
+        receipt:
+          type: string
+          format: uri
+      required:
+      - amount_paid
+      - payer_name
+      - receipt
+      - transaction_date
+      - utr
+    PaymentSubmissionRead:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        utr:
+          type: string
+          readOnly: true
+        amount_paid:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        transaction_date:
+          type: string
+          format: date
+          readOnly: true
+        payer_name:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PaymentSubmissionStatusEnum'
+          readOnly: true
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        review_notes:
+          type: string
+          readOnly: true
+      required:
+      - amount_paid
+      - id
+      - payer_name
+      - review_notes
+      - reviewed_at
+      - status
+      - submitted_at
+      - transaction_date
+      - utr
+    PaymentSubmissionStatusEnum:
+      enum:
+      - PENDING
+      - VERIFIED
+      - REJECTED
+      - SUPERSEDED
+      type: string
+      description: |-
+        * `PENDING` - Pending verification
+        * `VERIFIED` - Verified
+        * `REJECTED` - Rejected
+        * `SUPERSEDED` - Superseded by payment adjustment
+    PublicCredentialVerification:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        issued_at:
+          type: string
+          format: date-time
+          readOnly: true
+        snapshot:
+          readOnly: true
+        is_revoked:
+          type: boolean
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        replacement_public_id:
+          type: string
+          nullable: true
+          readOnly: true
+        replaces_public_id:
+          type: string
+          nullable: true
+          readOnly: true
+        is_valid:
+          type: boolean
+          readOnly: true
+      required:
+      - is_revoked
+      - is_valid
+      - issued_at
+      - public_id
+      - replacement_public_id
+      - replaces_public_id
+      - revoked_at
+      - snapshot
+    Registration:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        event_title:
+          type: string
+          readOnly: true
+        event_slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        student_email:
+          type: string
+          format: email
+          readOnly: true
+        answers:
+          readOnly: true
+          description: Student responses to event registration questions.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RegistrationStatusEnum'
+          readOnly: true
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        review_notes:
+          type: string
+          readOnly: true
+        attendance:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+      required:
+      - answers
+      - attendance
+      - event_slug
+      - event_title
+      - id
+      - review_notes
+      - reviewed_at
+      - status
+      - student_email
+      - submitted_at
+    RegistrationStatusEnum:
+      enum:
+      - PENDING
+      - APPROVED
+      - REJECTED
+      - WAITLISTED
+      - CANCELLED
+      - REPLACED
+      type: string
+      description: |-
+        * `PENDING` - Pending
+        * `APPROVED` - Approved
+        * `REJECTED` - Rejected
+        * `WAITLISTED` - Waitlisted
+        * `CANCELLED` - Cancelled
+        * `REPLACED` - Replaced
+    ReviewDecisionStatusEnum:
+      enum:
+      - APPROVED
+      - REJECTED
+      type: string
+      description: |-
+        * `APPROVED` - Approved
+        * `REJECTED` - Rejected
+    SourceEnum:
+      enum:
+      - MANUAL
+      - ATTENDANCE
+      - IMPORT
+      type: string
+      description: |-
+        * `MANUAL` - Manual nomination
+        * `ATTENDANCE` - Attendance
+        * `IMPORT` - Import
+    Team:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        event:
+          type: string
+          format: uuid
+          readOnly: true
+        event_title:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        leader:
+          type: integer
+          readOnly: true
+        leader_email:
+          type: string
+          format: email
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/TeamStatusEnum'
+          readOnly: true
+        memberships:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMembership'
+          readOnly: true
+        accepted_member_count:
+          type: integer
+          readOnly: true
+        reserved_slot_count:
+          type: integer
+          readOnly: true
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        review_notes:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - accepted_member_count
+      - created_at
+      - event
+      - event_title
+      - id
+      - leader
+      - leader_email
+      - memberships
+      - name
+      - reserved_slot_count
+      - review_notes
+      - reviewed_at
+      - status
+      - submitted_at
+    TeamCredentialIssue:
+      type: object
+      properties:
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryEnum'
+          default: PARTICIPATION
+        reason:
+          type: string
+          default: ''
+          maxLength: 1000
+    TeamMembership:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        student_email:
+          type: string
+          format: email
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/TeamMembershipRoleEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/TeamMembershipStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        responded_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - created_at
+      - id
+      - responded_at
+      - role
+      - status
+      - student_email
+    TeamMembershipRoleEnum:
+      enum:
+      - LEADER
+      - MEMBER
+      type: string
+      description: |-
+        * `LEADER` - Leader
+        * `MEMBER` - Member
+    TeamMembershipStatusEnum:
+      enum:
+      - INVITED
+      - ACCEPTED
+      - DECLINED
+      - REMOVED
+      - REPLACED
+      type: string
+      description: |-
+        * `INVITED` - Invited
+        * `ACCEPTED` - Accepted
+        * `DECLINED` - Declined
+        * `REMOVED` - Removed
+        * `REPLACED` - Replaced
+    TeamStatusEnum:
+      enum:
+      - DRAFT
+      - PENDING
+      - APPROVED
+      - REJECTED
+      type: string
+      description: |-
+        * `DRAFT` - Draft
+        * `PENDING` - Pending approval
+        * `APPROVED` - Approved
+        * `REJECTED` - Rejected
+    TokenObtainPair:
+      type: object
+      properties:
+        email:
+          type: string
+          writeOnly: true
+        password:
+          type: string
+          writeOnly: true
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+          readOnly: true
+      required:
+      - access
+      - email
+      - password
+      - refresh
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+          writeOnly: true
+      required:
+      - access
+      - refresh
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        first_name:
+          type: string
+          readOnly: true
+        last_name:
+          type: string
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/UserRoleEnum'
+          readOnly: true
+      required:
+      - email
+      - first_name
+      - id
+      - last_name
+      - role
+    UserRoleEnum:
+      enum:
+      - SUPER_ADMIN
+      - ADMIN
+      - ACCOUNTS
+      - STUDENT
+      type: string
+      description: |-
+        * `SUPER_ADMIN` - Super Admin
+        * `ADMIN` - Admin
+        * `ACCOUNTS` - Accounts
+        * `STUDENT` - Student
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
