@@ -101,16 +101,64 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 # Database
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("DB_NAME"),
-        "USER": os.getenv("DB_USER"),
-        "PASSWORD": os.getenv("DB_PASSWORD"),
-        "HOST": os.getenv("DB_HOST", "127.0.0.1"),
-        "PORT": os.getenv("DB_PORT", "5432"),
+# Neon supplies a PostgreSQL connection URI in DATABASE_URL. Keep the
+# individual DB_* variables as a fallback for local development.
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+DATABASE_CONNECTION_MAX_AGE = int(
+    os.getenv("DB_CONN_MAX_AGE", "0" if DEBUG else "60")
+)
+if DATABASE_CONNECTION_MAX_AGE < 0:
+    raise ImproperlyConfigured("DB_CONN_MAX_AGE cannot be negative.")
+
+if DATABASE_URL:
+    from urllib.parse import parse_qsl, unquote, urlparse
+
+    database_url = urlparse(DATABASE_URL)
+    if database_url.scheme not in {"postgres", "postgresql"}:
+        raise ImproperlyConfigured(
+            "DATABASE_URL must use the postgres:// or postgresql:// scheme."
+        )
+    if not database_url.hostname or not database_url.path.lstrip("/"):
+        raise ImproperlyConfigured(
+            "DATABASE_URL must include a database hostname and database name."
+        )
+
+    database_options = dict(parse_qsl(database_url.query, keep_blank_values=True))
+    # Neon connections must be encrypted. Preserve stronger provider-supplied
+    # settings such as verify-full when present.
+    database_options.setdefault("sslmode", "require")
+    database_options.setdefault("connect_timeout", "10")
+
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": unquote(database_url.path.lstrip("/")),
+            "USER": unquote(database_url.username or ""),
+            "PASSWORD": unquote(database_url.password or ""),
+            "HOST": database_url.hostname,
+            "PORT": str(database_url.port or 5432),
+            "OPTIONS": database_options,
+            "CONN_MAX_AGE": DATABASE_CONNECTION_MAX_AGE,
+            "CONN_HEALTH_CHECKS": True,
+        }
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.getenv("DB_NAME"),
+            "USER": os.getenv("DB_USER"),
+            "PASSWORD": os.getenv("DB_PASSWORD"),
+            "HOST": os.getenv("DB_HOST", "127.0.0.1"),
+            "PORT": os.getenv("DB_PORT", "5432"),
+            "OPTIONS": {
+                "sslmode": os.getenv("DB_SSLMODE", "prefer"),
+                "connect_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "10")),
+            },
+            "CONN_MAX_AGE": DATABASE_CONNECTION_MAX_AGE,
+            "CONN_HEALTH_CHECKS": True,
+        }
+    }
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
