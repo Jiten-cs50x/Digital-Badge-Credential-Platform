@@ -10,7 +10,9 @@ pytestmark = pytest.mark.django_db
 def test_public_user_sees_published_events(api_client, event):
     response = api_client.get(reverse("event-list"))
     assert response.status_code == status.HTTP_200_OK
-    assert any(item["slug"] == event.slug for item in response.data)
+    assert any(
+        item["slug"] == event.slug for item in response.data["results"]
+    )
 
 
 def test_student_cannot_create_event(api_client, student):
