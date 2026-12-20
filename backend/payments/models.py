@@ -229,3 +229,8 @@ class PaymentAuditLog(models.Model):
 
     def __str__(self):
         return f"{self.action} - {self.payment_id}"
+
+
+# Module-level aliases allow drf-spectacular to resolve nested TextChoices.
+PaymentStatusChoices = Payment.Status
+PaymentSubmissionStatusChoices = PaymentSubmission.Status
