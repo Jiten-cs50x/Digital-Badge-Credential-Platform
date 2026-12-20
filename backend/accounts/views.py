@@ -1,15 +1,22 @@
 from django.core import signing
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers, status
-from rest_framework.generics import RetrieveAPIView
+from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import User
-from .serializers import StudentRegistrationSerializer, UserSerializer
+from .models import User, UserRoleChange
+from .serializers import (
+    RoleAssignmentSerializer,
+    RoleChangeAuditSerializer,
+    StudentRegistrationSerializer,
+    UserSerializer,
+)
 from .verification import load_verification_token, send_verification_email
+from .permissions import IsPlatformAdmin
 
 
 class CurrentUserView(RetrieveAPIView):
@@ -135,3 +142,99 @@ class ResendVerificationEmailView(APIView):
                 )
             }
         )
+
+
+
+class RoleManagementUserListView(ListAPIView):
+    """Search existing accounts for an administrator to manage."""
+
+    permission_classes = [IsPlatformAdmin]
+    serializer_class = UserSerializer
+
+    def get_queryset(self):
+        queryset = User.objects.all().order_by("email")
+        search = self.request.query_params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(
+                email__icontains=search
+            ) | queryset.filter(first_name__icontains=search) | queryset.filter(
+                last_name__icontains=search
+            )
+        return queryset
+
+
+class AssignUserRoleView(APIView):
+    permission_classes = [IsPlatformAdmin]
+
+    @extend_schema(
+        request=RoleAssignmentSerializer,
+        responses={
+            200: UserSerializer,
+            400: OpenApiResponse(description="Invalid role assignment."),
+            403: OpenApiResponse(description="Insufficient role-management permission."),
+            404: OpenApiResponse(description="User not found."),
+        },
+    )
+    def post(self, request, user_id):
+        serializer = RoleAssignmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        new_role = serializer.validated_data["role"]
+
+        if request.user.pk == user_id:
+            return Response(
+                {"detail": "You cannot change your own platform role."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if request.user.role == User.Role.ADMIN:
+            if new_role not in (User.Role.ADMIN, User.Role.ACCOUNTS):
+                return Response(
+                    {"detail": "Admins may appoint Admin or Accounts users only."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        with transaction.atomic():
+            target = get_object_or_404(
+                User.objects.select_for_update(), pk=user_id
+            )
+            if request.user.role == User.Role.ADMIN and target.role != User.Role.STUDENT:
+                return Response(
+                    {"detail": "Admins may only promote existing Student accounts."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            if target.role == new_role:
+                return Response(
+                    {"detail": "The user already has this role."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if (
+                target.role == User.Role.SUPER_ADMIN
+                and new_role != User.Role.SUPER_ADMIN
+                and User.objects.filter(
+                    role=User.Role.SUPER_ADMIN, is_active=True
+                ).count() <= 1
+            ):
+                return Response(
+                    {"detail": "The last active Super Admin cannot be demoted."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            previous_role = target.role
+            target.role = new_role
+            target.save(update_fields=["role"])
+            UserRoleChange.objects.create(
+                actor=request.user,
+                target=target,
+                previous_role=previous_role,
+                new_role=new_role,
+            )
+
+        return Response(UserSerializer(target).data)
+
+
+class RoleChangeAuditListView(ListAPIView):
+    permission_classes = [IsPlatformAdmin]
+    serializer_class = RoleChangeAuditSerializer
+    queryset = UserRoleChange.objects.select_related("actor", "target").all()
