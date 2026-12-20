@@ -152,6 +152,29 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
             transfer_individual_payment_obligation(
                 original, replacement, actor=request.user, reason=reason
             )
+            replacement_payment = Payment.objects.filter(registration=replacement).first()
+            if (
+                not replacement_payment
+                and EventPaymentConfig.objects.filter(event=event, is_paid=True).exists()
+            ):
+                replacement_payment = create_individual_payment_obligation(
+                    replacement, actor=request.user
+                )
+            if (
+                original.status == Registration.Status.APPROVED
+                and replacement_payment
+                and replacement_payment.status != Payment.Status.VERIFIED
+            ):
+                replacement.status = Registration.Status.PENDING
+                replacement.reviewed_by = None
+                replacement.reviewed_at = None
+                replacement.review_notes = (
+                    f"Substituted for {original.student.email}; awaiting payment verification. "
+                    f"Reason: {reason}"
+                )
+                replacement.save(update_fields=[
+                    "status", "reviewed_by", "reviewed_at", "review_notes"
+                ])
             original.status = Registration.Status.REPLACED
             original.review_notes = f"{original.review_notes}\nReplaced by an administrator: {reason}".strip()
             original.save(update_fields=["status", "review_notes"])
