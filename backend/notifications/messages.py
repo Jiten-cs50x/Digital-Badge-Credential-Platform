@@ -13,7 +13,7 @@ def queue_registration_status(registration):
             f"Review notes: {registration.review_notes or 'No additional notes.'}\n\n"
             "Sign in to your Digital Credentials account for details."
         ),
-        dedupe_key=f"registration-status:{registration.pk}:{registration.status}:{registration.reviewed_at or registration.updated_at}",
+        dedupe_key=f"registration-status:{registration.pk}:{registration.status}",
     )
 
 
