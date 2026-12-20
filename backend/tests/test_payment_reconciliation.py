@@ -271,3 +271,31 @@ def test_per_team_pricing_does_not_change_when_member_is_added(reconciliation_se
         event=setup["event"], student=setup["replacement"]
     )
     assert added_registration.status == Registration.Status.APPROVED
+
+
+@pytest.mark.django_db
+def test_paid_individual_substitution_creates_obligation_and_waits_for_verification(
+    reconciliation_setup,
+):
+    setup = reconciliation_setup
+    original = Registration.objects.create(
+        event=setup["event"], student=setup["solo"], status=Registration.Status.APPROVED
+    )
+
+    response = setup["client"].post(
+        reverse("registration-substitute", kwargs={"pk": original.pk}),
+        {
+            "student_id": setup["replacement"].pk,
+            "reason": "Replacement for an approved paid participant.",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201
+    replacement = Registration.objects.get(
+        event=setup["event"], student=setup["replacement"]
+    )
+    payment = Payment.objects.get(registration=replacement)
+    assert payment.amount_due == Decimal("250.00")
+    assert payment.status == Payment.Status.PENDING
+    assert replacement.status == Registration.Status.PENDING
