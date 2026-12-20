@@ -231,6 +231,8 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
                 event=event, original_registration=original,
                 replacement_registration=replacement, changed_by=request.user, reason=reason,
             )
+        queue_registration_status(original)
+        queue_registration_status(replacement)
         return Response({
             "id": str(substitution.pk), "event": str(event.pk), "reason": substitution.reason,
             "changed_by": request.user.email, "created_at": substitution.created_at,
@@ -336,6 +338,7 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
             registration.status = Registration.Status.CANCELLED
             registration.save(update_fields=["status"])
         registration = self.get_queryset().get(pk=registration.pk)
+        queue_registration_status(registration)
         return Response(RegistrationSerializer(registration).data)
 
 
