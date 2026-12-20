@@ -130,3 +130,51 @@ def create_team_payment_obligation(team, *, actor):
         },
     )
     return payment
+
+
+class PaymentSubmissionError(ValueError):
+    """Raised when payment evidence cannot be accepted."""
+
+
+@transaction.atomic
+def submit_payment_evidence(payment, *, actor, utr, amount_paid, transaction_date, payer_name, receipt):
+    """Record a student/team-leader payment attempt without treating it as verified."""
+    locked = Payment.objects.select_for_update().select_related(
+        "registration__student", "team__leader"
+    ).get(pk=payment.pk)
+    if locked.status not in [Payment.Status.PENDING, Payment.Status.REJECTED]:
+        raise PaymentSubmissionError("This payment is not accepting new evidence.")
+    if amount_paid != locked.amount_due:
+        raise PaymentSubmissionError(
+            f"Submitted amount must exactly match the amount due ({locked.amount_due} {locked.currency})."
+        )
+    if locked.submissions.filter(status=PaymentSubmission.Status.PENDING).exists():
+        raise PaymentSubmissionError("A submission is already awaiting verification.")
+    if locked.submissions.filter(status=PaymentSubmission.Status.VERIFIED).exists():
+        raise PaymentSubmissionError("This payment has already been verified.")
+
+    submission = PaymentSubmission.objects.create(
+        payment=locked,
+        utr=utr,
+        amount_paid=amount_paid,
+        transaction_date=transaction_date,
+        payer_name=payer_name,
+        receipt=receipt,
+        submitted_by=actor,
+    )
+    previous_status = locked.status
+    locked.status = Payment.Status.PENDING
+    locked.save(update_fields=["status", "updated_at"])
+    PaymentAuditLog.objects.create(
+        payment=locked,
+        submission=submission,
+        actor=actor,
+        action="PAYMENT_EVIDENCE_SUBMITTED",
+        notes="Payment evidence submitted and is awaiting manual verification.",
+        metadata={
+            "utr": submission.utr,
+            "amount_paid": str(amount_paid),
+            "previous_payment_status": previous_status,
+        },
+    )
+    return submission
