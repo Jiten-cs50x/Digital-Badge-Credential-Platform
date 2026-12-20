@@ -8,6 +8,8 @@ from rest_framework_simplejwt.views import (
 from .views import (
     AssignUserRoleView,
     CurrentUserView,
+    PasswordResetConfirmView,
+    PasswordResetRequestView,
     RoleChangeAuditListView,
     RoleManagementUserListView,
     ResendVerificationEmailView,
@@ -18,6 +20,8 @@ from .views import (
 
 urlpatterns = [
     path("register/", StudentRegistrationView.as_view(), name="student_register"),
+    path("password-reset/", PasswordResetRequestView.as_view(), name="password_reset_request"),
+    path("password-reset/confirm/", PasswordResetConfirmView.as_view(), name="password_reset_confirm"),
     path("verify-email/", VerifyEmailView.as_view(), name="verify_email"),
     path(
         "resend-verification/",
