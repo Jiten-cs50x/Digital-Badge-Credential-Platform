@@ -60,11 +60,16 @@ class VerifyEmailView(APIView):
             )
 
         user = get_object_or_404(User, pk=user_id, role=User.Role.STUDENT)
-        if user.is_active:
+        if user.is_email_verified:
             return Response({"detail": "This email address is already verified."})
+        if not user.is_active:
+            return Response(
+                {"detail": "This account is inactive. Contact an administrator."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
-        user.is_active = True
-        user.save(update_fields=["is_active"])
+        user.is_email_verified = True
+        user.save(update_fields=["is_email_verified"])
         return Response({"detail": "Email verified successfully. You can now log in."})
 
 
@@ -77,7 +82,8 @@ class ResendVerificationEmailView(APIView):
             user = User.objects.filter(
                 email__iexact=email.strip(),
                 role=User.Role.STUDENT,
-                is_active=True,\n                is_email_verified=False,
+                is_active=True,
+                is_email_verified=False,
             ).first()
             if user:
                 send_verification_email(user)
