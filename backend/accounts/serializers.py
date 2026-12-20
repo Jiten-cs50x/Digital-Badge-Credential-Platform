@@ -31,7 +31,7 @@ class StudentRegistrationSerializer(serializers.ModelSerializer):
         return value
 
     def create(self, validated_data):
-        # Public registration can only ever create an inactive Student.
+        # Public registration can only ever create an unverified Student.
         return User.objects.create_user(
             **validated_data,
             role=User.Role.STUDENT,
