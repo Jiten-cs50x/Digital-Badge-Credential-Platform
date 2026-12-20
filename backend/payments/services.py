@@ -178,3 +178,67 @@ def submit_payment_evidence(payment, *, actor, utr, amount_paid, transaction_dat
         },
     )
     return submission
+
+
+
+class PaymentReviewError(ValueError):
+    """Raised when a payment submission cannot be reviewed."""
+
+
+@transaction.atomic
+def review_payment_submission(submission, *, actor, decision, review_notes=""):
+    """Atomically review one pending submission and update its payment obligation."""
+    locked_submission = PaymentSubmission.objects.select_for_update().select_related(
+        "payment"
+    ).get(pk=submission.pk)
+    payment = Payment.objects.select_for_update().get(pk=locked_submission.payment_id)
+
+    if locked_submission.status != PaymentSubmission.Status.PENDING:
+        raise PaymentReviewError("Only pending payment submissions can be reviewed.")
+
+    if decision not in [PaymentSubmission.Status.VERIFIED, PaymentSubmission.Status.REJECTED]:
+        raise PaymentReviewError("Review decision must be VERIFIED or REJECTED.")
+
+    review_notes = (review_notes or "").strip()
+    if decision == PaymentSubmission.Status.REJECTED and not review_notes:
+        raise PaymentReviewError("A rejection reason is required.")
+
+    if decision == PaymentSubmission.Status.VERIFIED:
+        if locked_submission.amount_paid != payment.amount_due:
+            raise PaymentReviewError("Submitted amount no longer matches the payment amount due.")
+        if payment.status == Payment.Status.VERIFIED:
+            raise PaymentReviewError("This payment has already been verified.")
+
+    now = timezone.now()
+    locked_submission.status = decision
+    locked_submission.reviewed_by = actor
+    locked_submission.reviewed_at = now
+    locked_submission.review_notes = review_notes
+    locked_submission.save(update_fields=[
+        "status", "reviewed_by", "reviewed_at", "review_notes"
+    ])
+
+    payment.status = (
+        Payment.Status.VERIFIED
+        if decision == PaymentSubmission.Status.VERIFIED
+        else Payment.Status.REJECTED
+    )
+    payment.save(update_fields=["status", "updated_at"])
+
+    PaymentAuditLog.objects.create(
+        payment=payment,
+        submission=locked_submission,
+        actor=actor,
+        action=(
+            "PAYMENT_VERIFIED"
+            if decision == PaymentSubmission.Status.VERIFIED
+            else "PAYMENT_REJECTED"
+        ),
+        notes=review_notes,
+        metadata={
+            "utr": locked_submission.utr,
+            "amount_paid": str(locked_submission.amount_paid),
+            "review_decision": decision,
+        },
+    )
+    return locked_submission
