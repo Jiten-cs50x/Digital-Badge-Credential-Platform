@@ -50,6 +50,8 @@ class User(AbstractUser):
         choices=Role.choices,
         default=Role.STUDENT,
     )
+    # Existing/admin-created accounts remain verified by default.
+    is_email_verified = models.BooleanField(default=True)
 
     objects = UserManager()
 
