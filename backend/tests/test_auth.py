@@ -89,4 +89,5 @@ def test_logout_rejects_malformed_refresh_token(api_client):
     response = api_client.post(
         reverse("token_blacklist"), {"refresh": "not-a-valid-token"}, format="json"
     )
-    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    # SimpleJWT treats an invalid refresh token as an authentication failure.
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
