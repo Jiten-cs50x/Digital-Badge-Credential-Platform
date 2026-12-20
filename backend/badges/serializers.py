@@ -194,6 +194,11 @@ class ManualBadgeAwardCreateSerializer(serializers.Serializer):
         allow_blank=True,
         default="",
     )
+    category = serializers.ChoiceField(
+        choices=BadgeAward.Category.choices,
+        required=False,
+        default=BadgeAward.Category.PARTICIPATION,
+    )
 
 
 class BadgeAwardSerializer(serializers.ModelSerializer):
@@ -217,6 +222,7 @@ class BadgeAwardSerializer(serializers.ModelSerializer):
             "student",
             "student_email",
             "status",
+            "category",
             "eligibility_reason",
             "source",
             "reviewed_by",
@@ -263,6 +269,8 @@ class CredentialSerializer(serializers.ModelSerializer):
             "id",
             "public_id",
             "issued_at",
+            "issued_by",
+            "issuance_method",
             "snapshot",
             "is_revoked",
             "revoked_at",
