@@ -45,16 +45,10 @@ services:
       - key: R2_PUBLIC_CUSTOM_DOMAIN
         sync: false
       - key: EMAIL_BACKEND
-        value: django.core.mail.backends.smtp.EmailBackend
-      - key: EMAIL_HOST
+        value: notifications.email_backend.ResendEmailBackend
+      - key: RESEND_API_KEY
         sync: false
-      - key: EMAIL_PORT
-        value: "587"
-      - key: EMAIL_HOST_USER
-        sync: false
-      - key: EMAIL_HOST_PASSWORD
-        sync: false
-      - key: EMAIL_USE_TLS
-        value: "True"
       - key: DEFAULT_FROM_EMAIL
         sync: false
+      - key: OUTBOUND_EMAIL_JOB_TOKEN
+        generateValue: true
