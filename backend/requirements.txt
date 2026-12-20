@@ -3,7 +3,7 @@ attrs==26.1.0
 colorama==0.4.6
 coverage==7.18.0
 Django==5.2.19
-google-auth>=2.40,<3
+google-auth[requests]>=2.40,<3
 django-cors-headers==4.9.0
 djangorestframework==3.18.3
 djangorestframework_simplejwt==5.5.1
