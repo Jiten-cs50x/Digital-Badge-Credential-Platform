@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from events.models import Event
-from registrations.models import Attendance, Registration
+from registrations.models import Attendance, Registration, Team, TeamMembership
 
 from .models import BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge
 from .permissions import IsPlatformAdmin
@@ -24,6 +24,7 @@ from .serializers import (
     BadgeAwardReviewSerializer,
     BulkBadgeAwardReviewSerializer,
     BulkCredentialIssueSerializer,
+    TeamCredentialIssueSerializer,
     CredentialSerializer,
     CredentialRevocationSerializer,
     PublicCredentialVerificationSerializer,
@@ -597,6 +598,144 @@ class BulkCredentialIssueView(APIView):
             "created_count": created_count,
             "already_issued_count": len(award_ids) - created_count,
             "credentials": CredentialSerializer(credentials, many=True).data,
+        }, status=status.HTTP_200_OK)
+
+
+class TeamCredentialIssueView(APIView):
+    """Issue one individual credential to every eligible member of an approved team."""
+
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+
+    def post(self, request, event_slug, team_id, event_badge_id):
+        serializer = TeamCredentialIssueSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        with transaction.atomic():
+            team = get_object_or_404(
+                Team.objects.select_for_update().select_related("event"),
+                pk=team_id,
+                event__slug=event_slug,
+            )
+            event_badge = get_object_or_404(
+                EventBadge.objects.select_for_update().select_related(
+                    "event", "badge_template"
+                ),
+                pk=event_badge_id,
+                event=team.event,
+            )
+            if team.status != Team.Status.APPROVED:
+                raise ValidationError({
+                    "team": "Credentials can only be issued to an approved team."
+                })
+            if not event_badge.is_active:
+                raise ValidationError({
+                    "event_badge": "Credentials cannot be issued for an inactive event badge."
+                })
+
+            memberships = list(
+                TeamMembership.objects.select_for_update()
+                .filter(team=team, status=TeamMembership.Status.ACCEPTED)
+                .select_related("student")
+                .order_by("student_id")
+            )
+            if not memberships:
+                raise ValidationError({
+                    "team": "The approved team has no accepted members."
+                })
+
+            student_ids = [membership.student_id for membership in memberships]
+            approved_ids = set(
+                Registration.objects.filter(
+                    event=team.event,
+                    student_id__in=student_ids,
+                    status=Registration.Status.APPROVED,
+                ).values_list("student_id", flat=True)
+            )
+            if approved_ids != set(student_ids):
+                raise ValidationError({
+                    "team": (
+                        "Every accepted team member must have an approved event registration "
+                        "before credentials can be issued."
+                    )
+                })
+
+            awards = {
+                award.student_id: award
+                for award in BadgeAward.objects.select_for_update().filter(
+                    event_badge=event_badge,
+                    student_id__in=student_ids,
+                ).select_related(
+                    "student", "event_badge__event", "event_badge__badge_template"
+                )
+            }
+            blocked = [
+                str(student_id)
+                for student_id, award in awards.items()
+                if award.status != BadgeAward.Status.APPROVED
+            ]
+            if blocked:
+                raise ValidationError({
+                    "team": (
+                        "Existing pending or rejected awards must be resolved before team "
+                        "credentials can be issued. Affected student IDs: "
+                        + ", ".join(blocked)
+                    )
+                })
+
+            mismatched = [
+                str(student_id)
+                for student_id, award in awards.items()
+                if award.category != data["category"]
+            ]
+            if mismatched:
+                raise ValidationError({
+                    "category": (
+                        "An existing approved team-member award has a different category. "
+                        "Resolve those awards before issuing this team batch."
+                    )
+                })
+
+            issued_at = timezone.now()
+            created_count = 0
+            credentials_by_student = {}
+            for membership in memberships:
+                award = awards.get(membership.student_id)
+                if award is None:
+                    award = BadgeAward.objects.create(
+                        event_badge=event_badge,
+                        student=membership.student,
+                        status=BadgeAward.Status.APPROVED,
+                        category=data["category"],
+                        eligibility_reason=data["reason"],
+                        source=BadgeAward.Source.MANUAL,
+                        reviewed_by=request.user,
+                        reviewed_at=issued_at,
+                        review_notes=f"Team credential issuance for {team.name}.",
+                    )
+                    awards[membership.student_id] = award
+
+                credential = Credential.objects.filter(badge_award=award).first()
+                if credential is None:
+                    credential = issue_credential(
+                        award,
+                        issued_at,
+                        issued_by=request.user,
+                        issuance_method=Credential.IssuanceMethod.MANUAL,
+                    )
+                    created_count += 1
+                credentials_by_student[membership.student_id] = credential
+
+        ordered_credentials = [
+            credentials_by_student[student_id] for student_id in student_ids
+        ]
+        return Response({
+            "team_id": str(team.pk),
+            "team_name": team.name,
+            "recipient_count": len(student_ids),
+            "created_count": created_count,
+            "already_issued_count": len(student_ids) - created_count,
+            "credentials": CredentialSerializer(ordered_credentials, many=True).data,
         }, status=status.HTTP_200_OK)
 
 
