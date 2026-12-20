@@ -29,6 +29,8 @@ def test_openapi_schema_documents_badge_payment_and_team_workflows():
     assert "post" in paths["/api/v1/teams/{id}/invite/"]
     assert "post" in paths["/api/v1/credentials/{credential_id}/replace/"]
     assert "post" in paths["/api/v1/auth/register/"]
+    assert "post" in paths["/api/v1/auth/password-reset/"]
+    assert "post" in paths["/api/v1/auth/password-reset/confirm/"]
     assert "post" in paths["/api/v1/auth/verify-email/"]
     assert "post" in paths["/api/v1/auth/resend-verification/"]
     assert "post" in paths["/api/v1/auth/login/"]
