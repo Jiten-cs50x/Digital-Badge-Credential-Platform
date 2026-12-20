@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     "registrations",
     "badges",
     "payments",
+    "notifications",
 ]
 
 MIDDLEWARE = [
