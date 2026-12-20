@@ -149,6 +149,19 @@ REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_PAGINATION_CLASS": "config.pagination.StandardPageNumberPagination",
     "PAGE_SIZE": 20,
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.ScopedRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "auth_login": "5/minute",
+        "auth_refresh": "10/minute",
+        "student_registration": "5/hour",
+        "email_verification": "10/hour",
+        "verification_resend": "3/hour",
+        "password_reset": "3/hour",
+        "password_reset_confirm": "10/hour",
+        "public_credential_verification": "30/minute",
+    },
 }
 
 SPECTACULAR_SETTINGS = {
