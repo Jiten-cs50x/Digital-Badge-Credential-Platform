@@ -10,6 +10,26 @@ def test_openapi_schema_endpoint_is_public_and_returns_openapi_document():
     assert "The Software Society - Digital Credentials API" in response.data["info"]["title"]
 
 
+def test_openapi_schema_documents_badge_payment_and_team_workflows():
+    response = APIClient().get("/api/v1/schema/")
+
+    assert response.status_code == 200
+    paths = response.data["paths"]
+
+    assert "post" in paths[
+        "/api/v1/events/{event_slug}/badges/{event_badge_id}/awards/"
+    ]
+    assert "post" in paths[
+        "/api/v1/events/{event_slug}/badges/{event_badge_id}/credentials/issue-manual/"
+    ]
+    assert "post" in paths[
+        "/api/v1/payments/{payment_id}/submissions/"
+    ]
+    assert "get" in paths["/api/v1/payments/review-queue/"]
+    assert "post" in paths["/api/v1/teams/{id}/invite/"]
+    assert "post" in paths["/api/v1/credentials/{credential_id}/replace/"]
+
+
 def test_swagger_ui_endpoint_is_available():
     response = APIClient().get("/api/v1/docs/")
 
