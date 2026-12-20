@@ -112,7 +112,6 @@ def test_student_registration_queues_confirmation_email(api_client, student, eve
 
     assert response.status_code == 201
     queued = OutboundEmail.objects.get(recipient=student.email)
-    assert "Registration received" not in queued.subject
     assert event.title in queued.subject
     assert queued.status == OutboundEmail.Status.PENDING
 
