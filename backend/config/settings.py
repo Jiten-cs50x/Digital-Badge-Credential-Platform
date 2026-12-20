@@ -154,6 +154,8 @@ SPECTACULAR_SETTINGS = {
         "BadgeAwardStatusEnum": "badges.models.BadgeAwardStatusChoices",
         "PaymentStatusEnum": "payments.models.PaymentStatusChoices",
         "PaymentSubmissionStatusEnum": "payments.models.PaymentSubmissionStatusChoices",
+        "ReviewDecisionStatusEnum": "registrations.serializers.REVIEW_DECISION_CHOICES",
+        "PaymentReviewStatusEnum": "payments.serializers.PAYMENT_REVIEW_STATUS_CHOICES",
     },
 }
 
