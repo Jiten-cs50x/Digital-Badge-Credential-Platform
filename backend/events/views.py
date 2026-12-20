@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from registrations.models import Registration, TeamMembership
+from payments.services import create_individual_payment_obligation
 from registrations.serializers import (
     AdminWaitlistCreateSerializer,
     RegistrationCreateSerializer,
@@ -110,6 +111,7 @@ class EventViewSet(viewsets.ModelViewSet):
                     status=Registration.Status.PENDING,
                     answers=serializer.validated_data["answers"],
                 )
+                create_individual_payment_obligation(registration, actor=request.user)
             except IntegrityError:
                 return Response(
                     {"detail": "You have already registered for this event."},
