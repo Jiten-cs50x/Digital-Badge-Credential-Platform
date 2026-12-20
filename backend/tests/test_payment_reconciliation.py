@@ -135,6 +135,10 @@ def test_adding_team_member_adjusts_per_participant_payment_and_supersedes_old_e
     payment = create_team_payment_obligation(setup["team"], actor=setup["admin"])
     assert payment.amount_due == Decimal("500.00")
     old_submission = add_verified_submission(payment, setup["leader"], setup["accounts"])
+    # Existing obligations must retain their original fee and pricing mode.
+    setup["config"].fee_amount = Decimal("999.00")
+    setup["config"].team_pricing_mode = EventPaymentConfig.TeamPricingMode.PER_TEAM
+    setup["config"].save(update_fields=["fee_amount", "team_pricing_mode"])
 
     response = setup["client"].post(
         reverse("team-add-member", kwargs={"pk": setup["team"].pk}),
