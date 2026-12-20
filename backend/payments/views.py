@@ -11,9 +11,16 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework import serializers
 from rest_framework.views import APIView
 from rest_framework import generics
-from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiTypes
+from drf_spectacular.utils import (
+    extend_schema,
+    OpenApiResponse,
+    OpenApiTypes,
+    OpenApiParameter,
+    inline_serializer,
+)
 
 from accounts.models import User
 from registrations.models import TeamMembership
@@ -42,6 +49,21 @@ class MyPaymentsView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = MyPaymentSerializer
 
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("page", OpenApiTypes.INT, OpenApiParameter.QUERY),
+            OpenApiParameter("page_size", OpenApiTypes.INT, OpenApiParameter.QUERY),
+        ],
+        responses=inline_serializer(
+            name="MyPaymentsPaginatedResponse",
+            fields={
+                "count": serializers.IntegerField(),
+                "next": serializers.URLField(allow_null=True),
+                "previous": serializers.URLField(allow_null=True),
+                "results": MyPaymentSerializer(many=True),
+            },
+        ),
+    )
     def get(self, request):
         if request.user.role != User.Role.STUDENT:
             raise PermissionDenied("Only students can view student payment obligations.")
@@ -120,6 +142,21 @@ class AccountsPaymentQueueView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = AccountsPaymentQueueSerializer
 
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("page", OpenApiTypes.INT, OpenApiParameter.QUERY),
+            OpenApiParameter("page_size", OpenApiTypes.INT, OpenApiParameter.QUERY),
+        ],
+        responses=inline_serializer(
+            name="AccountsPaymentQueuePaginatedResponse",
+            fields={
+                "count": serializers.IntegerField(),
+                "next": serializers.URLField(allow_null=True),
+                "previous": serializers.URLField(allow_null=True),
+                "results": AccountsPaymentQueueSerializer(many=True),
+            },
+        ),
+    )
     def get(self, request):
         require_accounts_user(request.user)
         submissions = PaymentSubmission.objects.filter(
