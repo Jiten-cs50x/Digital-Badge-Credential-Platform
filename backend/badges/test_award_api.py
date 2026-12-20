@@ -9,6 +9,7 @@ from django.urls import reverse
 from rest_framework import status
 
 from badges.models import BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge
+from events.models import Event
 from registrations.models import Attendance, Registration, Team, TeamMembership
 
 pytestmark = pytest.mark.django_db
@@ -1397,10 +1398,21 @@ def test_team_credential_issuance_does_not_override_pending_member_award(
 
 
 def test_team_credential_issuance_rejects_badge_from_another_event(
-    api_client, admin, student, another_student, event, make_registration, make_event
+    api_client, admin, student, another_student, event, make_registration
 ):
     event_badge = make_event_badge(event, admin)
-    other_event = make_event("Other Credential Event")
+    other_event = Event.objects.create(
+        title="Other Credential Event",
+        description=event.description,
+        venue=event.venue,
+        starts_at=event.starts_at,
+        ends_at=event.ends_at,
+        registration_opens_at=event.registration_opens_at,
+        registration_closes_at=event.registration_closes_at,
+        capacity=10,
+        status=Event.Status.PUBLISHED,
+        created_by=admin,
+    )
     other_badge = make_event_badge(other_event, admin, name="Other Event Badge")
     team, _ = make_approved_team(event, admin, [student, another_student])
     for member in (student, another_student):
