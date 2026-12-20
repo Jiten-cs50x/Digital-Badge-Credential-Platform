@@ -3,7 +3,6 @@ import secrets
 
 from django.conf import settings
 from django.core.management import call_command
-from django.http import JsonResponse
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -42,4 +41,4 @@ class ProcessOutboundEmailsView(APIView):
                 {"detail": "Email processing failed. Check application logs."},
                 status=500,
             )
-        return JsonResponse({"status": "processed"})
+        return Response({"status": "processed"})
