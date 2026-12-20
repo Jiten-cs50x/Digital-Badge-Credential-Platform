@@ -383,22 +383,6 @@ class TeamViewSet(viewsets.ModelViewSet):
             )
             original.status = TeamMembership.Status.REPLACED
             original.save(update_fields=["status", "updated_at"])
-            if team.status == Team.Status.APPROVED:
-                original_registration = get_object_or_404(
-                    Registration.objects.select_for_update(), event=event, student=original.student,
-                    status=Registration.Status.APPROVED,
-                )
-                replacement_registration = Registration.objects.create(
-                    event=event, student=replacement_student,
-                    status=Registration.Status.APPROVED, reviewed_by=request.user,
-                    reviewed_at=timezone.now(),
-                    review_notes=f"Team substitution for {original.student.email}. Reason: {reason}",
-                )
-                original_registration.status = Registration.Status.REPLACED
-                original_registration.review_notes = (
-                    f"{original_registration.review_notes}\nTeam member replaced: {reason}"
-                ).strip()
-                original_registration.save(update_fields=["status", "review_notes"])
             audit = TeamMembershipSubstitution.objects.create(
                 event=event, team=team, original_membership=original,
                 replacement_membership=replacement, changed_by=request.user, reason=reason,
@@ -406,6 +390,32 @@ class TeamViewSet(viewsets.ModelViewSet):
             reconcile_team_payment_obligation(
                 team, actor=request.user, reason=f"Team member substituted: {reason}"
             )
+            if team.status == Team.Status.APPROVED:
+                original_registration = get_object_or_404(
+                    Registration.objects.select_for_update(), event=event, student=original.student,
+                    status=Registration.Status.APPROVED,
+                )
+                payment_verified = verified_payment_exists_for_team(team)
+                replacement_registration = Registration.objects.create(
+                    event=event,
+                    student=replacement_student,
+                    status=(
+                        Registration.Status.APPROVED
+                        if payment_verified else Registration.Status.PENDING
+                    ),
+                    reviewed_by=request.user if payment_verified else None,
+                    reviewed_at=timezone.now() if payment_verified else None,
+                    review_notes=(
+                        f"Team substitution for {original.student.email}. Reason: {reason}"
+                        if payment_verified
+                        else f"Team substitution for {original.student.email}; awaiting payment verification. Reason: {reason}"
+                    ),
+                )
+                original_registration.status = Registration.Status.REPLACED
+                original_registration.review_notes = (
+                    f"{original_registration.review_notes}\nTeam member replaced: {reason}"
+                ).strip()
+                original_registration.save(update_fields=["status", "review_notes"])
         return Response({
             "id": str(audit.pk), "team": str(team.pk), "reason": reason,
             "changed_by": request.user.email, "created_at": audit.created_at,
