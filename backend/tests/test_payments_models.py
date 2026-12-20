@@ -15,7 +15,11 @@ from payments.models import (
     PaymentAuditLog,
     PaymentSubmission,
 )
-from registrations.models import Registration, Team
+from registrations.models import Registration, Team, TeamMembership
+from payments.services import (
+    create_individual_payment_obligation,
+    create_team_payment_obligation,
+)
 
 User = get_user_model()
 
@@ -276,3 +280,164 @@ def test_payment_audit_log_records_actor_and_action(
 def test_payment_can_be_owned_by_team(team_payment):
     assert team_payment.team.name == "Payment Test Team"
     assert team_payment.registration_id is None
+
+
+@pytest.mark.django_db
+def test_individual_payment_obligation_snapshots_event_configuration(
+    payment_event,
+    payment_student,
+):
+    EventPaymentConfig.objects.create(
+        event=payment_event,
+        is_paid=True,
+        fee_amount=Decimal("275.00"),
+        currency="INR",
+        upi_id="original@upi",
+        instructions="Original payment instructions.",
+    )
+    registration = Registration.objects.create(
+        event=payment_event,
+        student=payment_student,
+    )
+
+    payment = create_individual_payment_obligation(
+        registration,
+        actor=payment_student,
+    )
+
+    assert payment.amount_due == Decimal("275.00")
+    assert payment.upi_id_snapshot == "original@upi"
+    assert payment.instructions_snapshot == "Original payment instructions."
+    assert payment.registration == registration
+    assert payment.team_id is None
+    assert payment.audit_logs.filter(action="PAYMENT_OBLIGATION_CREATED").count() == 1
+
+
+@pytest.mark.django_db
+def test_individual_payment_obligation_creation_is_idempotent(
+    payment_event,
+    payment_student,
+):
+    EventPaymentConfig.objects.create(
+        event=payment_event,
+        is_paid=True,
+        fee_amount=Decimal("275.00"),
+    )
+    registration = Registration.objects.create(
+        event=payment_event,
+        student=payment_student,
+    )
+
+    first = create_individual_payment_obligation(registration, actor=payment_student)
+    second = create_individual_payment_obligation(registration, actor=payment_student)
+
+    assert first.pk == second.pk
+    assert Payment.objects.filter(registration=registration).count() == 1
+    assert first.audit_logs.filter(action="PAYMENT_OBLIGATION_CREATED").count() == 1
+
+
+@pytest.mark.django_db
+def test_free_event_does_not_create_payment_obligation(
+    payment_event,
+    payment_student,
+):
+    EventPaymentConfig.objects.create(
+        event=payment_event,
+        is_paid=False,
+        fee_amount=Decimal("0.00"),
+    )
+    registration = Registration.objects.create(
+        event=payment_event,
+        student=payment_student,
+    )
+
+    assert create_individual_payment_obligation(
+        registration,
+        actor=payment_student,
+    ) is None
+    assert not Payment.objects.filter(registration=registration).exists()
+
+
+@pytest.mark.django_db
+def test_team_per_participant_payment_uses_accepted_member_count(
+    payment_event,
+    payment_student,
+):
+    config = EventPaymentConfig.objects.create(
+        event=payment_event,
+        is_paid=True,
+        fee_amount=Decimal("150.00"),
+        team_pricing_mode=EventPaymentConfig.TeamPricingMode.PER_PARTICIPANT,
+    )
+    team = Team.objects.create(
+        event=payment_event,
+        name="Per Participant Team",
+        leader=payment_student,
+        status=Team.Status.PENDING,
+    )
+    TeamMembership.objects.create(
+        team=team,
+        student=payment_student,
+        role=TeamMembership.Role.LEADER,
+        status=TeamMembership.Status.ACCEPTED,
+        invited_by=payment_student,
+    )
+    second_student = User.objects.create_user(
+        email="team-payment-member@example.com",
+        password="test-password-123",
+    )
+    TeamMembership.objects.create(
+        team=team,
+        student=second_student,
+        status=TeamMembership.Status.ACCEPTED,
+        invited_by=payment_student,
+    )
+
+    payment = create_team_payment_obligation(team, actor=payment_student)
+
+    assert payment.amount_due == Decimal("300.00")
+    assert payment.team == team
+    assert payment.registration_id is None
+    log = payment.audit_logs.get(action="PAYMENT_OBLIGATION_CREATED")
+    assert log.metadata["team_pricing_mode"] == config.team_pricing_mode
+    assert log.metadata["accepted_member_count"] == 2
+
+
+@pytest.mark.django_db
+def test_team_per_team_payment_is_flat_fee(
+    payment_event,
+    payment_student,
+):
+    EventPaymentConfig.objects.create(
+        event=payment_event,
+        is_paid=True,
+        fee_amount=Decimal("500.00"),
+        team_pricing_mode=EventPaymentConfig.TeamPricingMode.PER_TEAM,
+    )
+    team = Team.objects.create(
+        event=payment_event,
+        name="Flat Fee Team",
+        leader=payment_student,
+        status=Team.Status.PENDING,
+    )
+    TeamMembership.objects.create(
+        team=team,
+        student=payment_student,
+        role=TeamMembership.Role.LEADER,
+        status=TeamMembership.Status.ACCEPTED,
+        invited_by=payment_student,
+    )
+    second_student = User.objects.create_user(
+        email="flat-team-member@example.com",
+        password="test-password-123",
+    )
+    TeamMembership.objects.create(
+        team=team,
+        student=second_student,
+        status=TeamMembership.Status.ACCEPTED,
+        invited_by=payment_student,
+    )
+
+    payment = create_team_payment_obligation(team, actor=payment_student)
+
+    assert payment.amount_due == Decimal("500.00")
