@@ -174,9 +174,11 @@ def test_student_payment_list_does_not_expose_receipt_url(submission_setup):
     )
     response = submission_setup["client"].get("/api/v1/payments/mine/")
     assert response.status_code == 200
-    assert str(payment.pk) == response.data[0]["id"]
-    assert response.data[0]["submissions"]
-    assert "receipt" not in response.data[0]["submissions"][0]
+    assert response.data["count"] == 1
+    result = response.data["results"][0]
+    assert str(payment.pk) == result["id"]
+    assert result["submissions"]
+    assert "receipt" not in result["submissions"][0]
 
 
 @pytest.mark.django_db
