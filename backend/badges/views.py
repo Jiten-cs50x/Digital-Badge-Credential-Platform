@@ -38,6 +38,7 @@ from .serializers import (
     PublicCredentialVerificationSerializer,
 )
 from .services import issue_credential, render_certificate_pdf, render_credential_certificate_pdf
+from notifications.messages import queue_credential_revoked
 
 
 class BadgeTemplateListCreateView(generics.ListCreateAPIView):
@@ -882,6 +883,11 @@ class CredentialRevokeView(APIView):
                 "revoked_by",
                 "revocation_reason",
             ])
+            credential = Credential.objects.select_related(
+                "badge_award__student", "badge_award__event_badge__event",
+                "badge_award__event_badge__badge_template",
+            ).get(pk=credential.pk)
+            queue_credential_revoked(credential)
 
         return Response({
             "id": str(credential.pk),
