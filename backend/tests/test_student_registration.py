@@ -74,7 +74,8 @@ def test_email_verification_marks_student_verified_and_token_is_one_time(api_cli
     user = User.objects.create_user(
         email="verify@example.com",
         password="StrongPassword!928",
-        is_active=False,
+        is_active=True,
+        is_email_verified=False,
     )
     token = signing.dumps({"user_id": user.pk}, salt=VERIFICATION_SALT)
 
@@ -84,6 +85,7 @@ def test_email_verification_marks_student_verified_and_token_is_one_time(api_cli
     assert response.status_code == status.HTTP_200_OK
     user.refresh_from_db()
     assert user.is_active is True
+    assert user.is_email_verified is True
 
     repeated = api_client.post(
         reverse("verify_email"), {"token": token}, format="json"
@@ -104,7 +106,8 @@ def test_resend_verification_email_sends_for_pending_student(api_client):
     User.objects.create_user(
         email="resend@example.com",
         password="StrongPassword!928",
-        is_active=False,
+        is_active=True,
+        is_email_verified=False,
     )
     response = api_client.post(
         reverse("resend_verification"),
