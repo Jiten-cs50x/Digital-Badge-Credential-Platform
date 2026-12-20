@@ -42,3 +42,18 @@ def test_redoc_endpoint_is_available():
 
     assert response.status_code == 200
     assert b"redoc" in response.content.lower()
+
+
+
+def test_collection_endpoints_document_standard_pagination_parameters():
+    response = APIClient().get("/api/v1/schema/")
+
+    assert response.status_code == 200
+    event_list = response.data["paths"]["/api/v1/events/"]["get"]
+    registration_list = response.data["paths"]["/api/v1/registrations/"]["get"]
+
+    for operation in (event_list, registration_list):
+        parameter_names = {
+            parameter["name"] for parameter in operation.get("parameters", [])
+        }
+        assert {"page", "page_size"}.issubset(parameter_names)
