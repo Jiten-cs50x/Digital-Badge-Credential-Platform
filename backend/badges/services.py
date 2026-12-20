@@ -1,4 +1,5 @@
 from badges.models import BadgeAward, Credential
+from notifications.messages import queue_credential_issued
 
 
 def build_credential_snapshot(award, issued_at):
@@ -23,7 +24,7 @@ def issue_credential(award, issued_at, issued_by=None, issuance_method=Credentia
         raise ValueError("Only approved badge awards can receive credentials.")
 
     snapshot = build_credential_snapshot(award, issued_at)
-    return Credential.objects.create(
+    credential = Credential.objects.create(
         badge_award=award,
         snapshot=snapshot,
         issued_at=issued_at,
@@ -32,6 +33,8 @@ def issue_credential(award, issued_at, issued_by=None, issuance_method=Credentia
         replaces=replaces,
         replacement_reason=replacement_reason,
     )
+    queue_credential_issued(credential)
+    return credential
 
 
 from io import BytesIO
