@@ -9,6 +9,12 @@ from drf_spectacular.utils import extend_schema_field
 from .models import Payment, PaymentSubmission
 
 
+PAYMENT_REVIEW_STATUS_CHOICES = [
+    (PaymentSubmission.Status.VERIFIED, "Verified"),
+    (PaymentSubmission.Status.REJECTED, "Rejected"),
+]
+
+
 class PaymentSubmissionCreateSerializer(serializers.Serializer):
     utr = serializers.CharField(max_length=64, trim_whitespace=True)
     amount_paid = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal("0.01"))
@@ -89,12 +95,7 @@ class MyPaymentSerializer(serializers.ModelSerializer):
 
 
 class PaymentReviewSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(
-        choices=[
-            (PaymentSubmission.Status.VERIFIED, "Verified"),
-            (PaymentSubmission.Status.REJECTED, "Rejected"),
-        ]
-    )
+    status = serializers.ChoiceField(choices=PAYMENT_REVIEW_STATUS_CHOICES)
     review_notes = serializers.CharField(required=False, allow_blank=True, default="", max_length=2000)
 
     def validate(self, attrs):
