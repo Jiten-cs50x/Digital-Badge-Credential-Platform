@@ -8,6 +8,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiTypes
 
 from events.models import Event
 from registrations.models import Attendance, Registration, Team, TeamMembership
@@ -116,6 +117,7 @@ class BadgeAwardListCreateView(APIView):
             pk=event_badge_id,
         )
 
+    @extend_schema(responses=BadgeAwardSerializer(many=True))
     def get(self, request, event_slug, event_badge_id):
         event_badge = self.get_event_badge(event_slug, event_badge_id)
         awards = BadgeAward.objects.filter(
@@ -123,6 +125,7 @@ class BadgeAwardListCreateView(APIView):
         ).select_related("student", "event_badge__event", "event_badge__badge_template")
         return Response(BadgeAwardSerializer(awards, many=True).data)
 
+    @extend_schema(request=ManualBadgeAwardCreateSerializer, responses={201: BadgeAwardSerializer})
     def post(self, request, event_slug, event_badge_id):
         event_badge = self.get_event_badge(event_slug, event_badge_id)
         if not event_badge.is_active:
@@ -167,6 +170,7 @@ class BadgeAwardListCreateView(APIView):
 class AttendanceAwardGenerationView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
+    @extend_schema(responses=OpenApiResponse(description="Award generation counts and created badge awards."))
     def post(self, request, event_slug, event_badge_id):
         with transaction.atomic():
             event_badge = get_object_or_404(
@@ -248,6 +252,7 @@ class EventBadgeDetailView(generics.RetrieveUpdateAPIView):
 class BadgeAwardReviewView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
+    @extend_schema(request=BadgeAwardReviewSerializer, responses=BadgeAwardSerializer)
     def post(self, request, award_id):
         serializer = BadgeAwardReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -283,6 +288,7 @@ class BadgeAwardReviewView(APIView):
 class BulkBadgeAwardReviewView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
+    @extend_schema(request=BulkBadgeAwardReviewSerializer, responses=OpenApiResponse(description="Review count and updated badge awards."))
     def post(self, request):
         serializer = BulkBadgeAwardReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -367,6 +373,7 @@ class CertificateTemplatePreviewView(APIView):
 
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
+    @extend_schema(responses={(200, "application/pdf"): OpenApiTypes.BINARY})
     def get(self, request, pk):
         template = get_object_or_404(CertificateTemplate, pk=pk)
         sample_values = {
@@ -393,6 +400,7 @@ class MyCertificateDownloadView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(responses={(200, "application/pdf"): OpenApiTypes.BINARY})
     def get(self, request, credential_id):
         credential = get_object_or_404(
             Credential.objects.select_related(
@@ -428,6 +436,7 @@ class ManualCredentialIssueView(APIView):
 
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
+    @extend_schema(request=ManualCredentialIssueSerializer, responses={200: CredentialSerializer, 201: CredentialSerializer})
     def post(self, request, event_slug, event_badge_id):
         serializer = ManualCredentialIssueSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -504,6 +513,7 @@ class CredentialIssueView(APIView):
 
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
+    @extend_schema(responses={200: CredentialSerializer, 201: CredentialSerializer})
     def post(self, request, award_id):
         with transaction.atomic():
             award = get_object_or_404(
@@ -539,6 +549,7 @@ class BulkCredentialIssueView(APIView):
 
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
+    @extend_schema(request=BulkCredentialIssueSerializer, responses=OpenApiResponse(description="Credential issuance counts and credentials."))
     def post(self, request):
         serializer = BulkCredentialIssueSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -607,6 +618,7 @@ class TeamCredentialIssueView(APIView):
 
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
+    @extend_schema(request=TeamCredentialIssueSerializer, responses=OpenApiResponse(description="Team credential issuance counts and credentials."))
     def post(self, request, event_slug, team_id, event_badge_id):
         serializer = TeamCredentialIssueSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -745,6 +757,7 @@ class CredentialReplaceView(APIView):
 
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
+    @extend_schema(request=CredentialReplacementSerializer, responses=OpenApiResponse(description="Original and replacement credential records."))
     def post(self, request, credential_id):
         serializer = CredentialReplacementSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -803,6 +816,7 @@ class CredentialRevokeView(APIView):
 
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
+    @extend_schema(request=CredentialRevocationSerializer, responses=OpenApiResponse(description="Revocation details for the credential."))
     def post(self, request, credential_id):
         serializer = CredentialRevocationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
