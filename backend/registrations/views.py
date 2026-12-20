@@ -1,8 +1,8 @@
 from django.db import IntegrityError, transaction
-from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from uuid import UUID
 from rest_framework import status, viewsets
 from rest_framework.exceptions import ValidationError
 from rest_framework.decorators import action
@@ -112,12 +112,12 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
 
         event_filter = self.request.query_params.get("event")
         if event_filter:
-            event_query = Q(event__slug=event_filter)
+            event_lookup = {"event__slug": event_filter}
             try:
-                event_query |= Q(event_id=event_filter)
-            except (ValueError, TypeError):
+                event_lookup = {"event_id": UUID(event_filter)}
+            except (ValueError, TypeError, AttributeError):
                 pass
-            queryset = queryset.filter(event_query)
+            queryset = queryset.filter(**event_lookup)
 
         submitted_after = self.request.query_params.get("submitted_after")
         submitted_before = self.request.query_params.get("submitted_before")
