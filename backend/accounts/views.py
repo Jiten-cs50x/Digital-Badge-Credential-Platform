@@ -250,3 +250,128 @@ class RoleChangeAuditListView(ListAPIView):
     permission_classes = [IsPlatformAdmin]
     serializer_class = RoleChangeAuditSerializer
     queryset = UserRoleChange.objects.select_related("actor", "target").all()
+
+
+class PasswordResetRequestView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        request=inline_serializer(
+            name="PasswordResetRequest",
+            fields={"email": serializers.EmailField()},
+        ),
+        responses={
+            200: inline_serializer(
+                name="PasswordResetRequestResponse",
+                fields={"detail": serializers.CharField()},
+            ),
+            400: OpenApiResponse(description="Invalid email address."),
+        },
+    )
+    def post(self, request):
+        email_serializer = serializers.EmailField()
+        email = request.data.get("email")
+        try:
+            email = email_serializer.run_validation(email)
+        except serializers.ValidationError:
+            return Response(
+                {"email": ["Enter a valid email address."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = User.objects.filter(
+            email__iexact=email.strip(),
+            is_active=True,
+            is_email_verified=True,
+        ).first()
+        if user:
+            from .password_reset import send_password_reset_email
+            send_password_reset_email(user)
+
+        return Response(
+            {
+                "detail": (
+                    "If an active, verified account exists for that email, "
+                    "password reset instructions have been sent."
+                )
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetConfirmView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        request=inline_serializer(
+            name="PasswordResetConfirm",
+            fields={
+                "uid": serializers.CharField(),
+                "token": serializers.CharField(),
+                "new_password": serializers.CharField(),
+            },
+        ),
+        responses={
+            200: inline_serializer(
+                name="PasswordResetConfirmResponse",
+                fields={"detail": serializers.CharField()},
+            ),
+            400: OpenApiResponse(description="Invalid, expired, or unusable reset token."),
+        },
+    )
+    def post(self, request):
+        uid = request.data.get("uid")
+        token = request.data.get("token")
+        new_password = request.data.get("new_password")
+        if not all(isinstance(value, str) and value for value in (uid, token, new_password)):
+            return Response(
+                {"detail": "uid, token, and new_password are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        from django.contrib.auth.password_validation import validate_password
+        from django.contrib.auth.tokens import default_token_generator
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from django.utils.encoding import force_str
+        from django.utils.http import urlsafe_base64_decode
+        from rest_framework_simplejwt.token_blacklist.models import (
+            BlacklistedToken,
+            OutstandingToken,
+        )
+
+        try:
+            user_id = force_str(urlsafe_base64_decode(uid))
+            user = User.objects.get(pk=user_id, is_active=True, is_email_verified=True)
+        except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+            return Response(
+                {"detail": "This password reset link is invalid or has expired."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            validate_password(new_password, user=user)
+        except DjangoValidationError as exc:
+            return Response(
+                {"new_password": list(exc.messages)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=user.pk)
+            if not default_token_generator.check_token(user, token):
+                return Response(
+                    {"detail": "This password reset link is invalid or has expired."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            user.set_password(new_password)
+            user.save(update_fields=["password"])
+
+            outstanding_tokens = OutstandingToken.objects.filter(user=user)
+            for outstanding in outstanding_tokens:
+                BlacklistedToken.objects.get_or_create(token=outstanding)
+
+        return Response(
+            {"detail": "Your password has been reset. You can now log in."},
+            status=status.HTTP_200_OK,
+        )
