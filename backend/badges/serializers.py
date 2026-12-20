@@ -360,12 +360,12 @@ class PublicCredentialVerificationSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def get_is_valid(self, obj):
+    def get_is_valid(self, obj) -> bool:
         return not obj.is_revoked
 
-    def get_replacement_public_id(self, obj):
+    def get_replacement_public_id(self, obj) -> str | None:
         replacement = Credential.objects.filter(replaces=obj).only("public_id").first()
         return str(replacement.public_id) if replacement else None
 
-    def get_replaces_public_id(self, obj):
+    def get_replaces_public_id(self, obj) -> str | None:
         return str(obj.replaces.public_id) if obj.replaces_id else None
