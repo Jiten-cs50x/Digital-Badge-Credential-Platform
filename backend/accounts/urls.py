@@ -6,7 +6,10 @@ from rest_framework_simplejwt.views import (
 )
 
 from .views import (
-    AssignUserRoleView,\n    CurrentUserView,\n    RoleChangeAuditListView,\n    RoleManagementUserListView,
+    AssignUserRoleView,
+    CurrentUserView,
+    RoleChangeAuditListView,
+    RoleManagementUserListView,
     ResendVerificationEmailView,
     StudentRegistrationView,
     VerifyEmailView,
@@ -24,5 +27,8 @@ urlpatterns = [
     path("login/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("logout/", TokenBlacklistView.as_view(), name="token_blacklist"),
-    path("me/", CurrentUserView.as_view(), name="current_user"),\n    path("users/", RoleManagementUserListView.as_view(), name="role_management_users"),\n    path("users/<int:user_id>/role/", AssignUserRoleView.as_view(), name="assign_user_role"),\n    path("role-changes/", RoleChangeAuditListView.as_view(), name="role_change_audit"),
+    path("me/", CurrentUserView.as_view(), name="current_user"),
+    path("users/", RoleManagementUserListView.as_view(), name="role_management_users"),
+    path("users/<int:user_id>/role/", AssignUserRoleView.as_view(), name="assign_user_role"),
+    path("role-changes/", RoleChangeAuditListView.as_view(), name="role_change_audit"),
 ]
