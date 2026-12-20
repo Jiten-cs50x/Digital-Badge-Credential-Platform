@@ -1,12 +1,11 @@
 from django.core import signing
 from django.shortcuts import get_object_or_404
-from rest_framework import status
+from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
+from rest_framework import serializers, status
 from rest_framework.generics import RetrieveAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework import serializers
-from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 
 from .models import User
 from .serializers import StudentRegistrationSerializer, UserSerializer
@@ -22,6 +21,8 @@ class CurrentUserView(RetrieveAPIView):
 
 
 class StudentRegistrationView(APIView):
+    permission_classes = [AllowAny]
+
     @extend_schema(
         request=StudentRegistrationSerializer,
         responses={
@@ -35,8 +36,6 @@ class StudentRegistrationView(APIView):
             400: OpenApiResponse(description="Invalid registration details."),
         },
     )
-    permission_classes = [AllowAny]
-
     def post(self, request):
         serializer = StudentRegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -55,6 +54,8 @@ class StudentRegistrationView(APIView):
 
 
 class VerifyEmailView(APIView):
+    permission_classes = [AllowAny]
+
     @extend_schema(
         request=inline_serializer(
             name="EmailVerificationRequest",
@@ -68,8 +69,6 @@ class VerifyEmailView(APIView):
             400: OpenApiResponse(description="Invalid or expired verification token."),
         },
     )
-    permission_classes = [AllowAny]
-
     def post(self, request):
         token = request.data.get("token")
         if not isinstance(token, str) or not token:
@@ -102,6 +101,8 @@ class VerifyEmailView(APIView):
 
 
 class ResendVerificationEmailView(APIView):
+    permission_classes = [AllowAny]
+
     @extend_schema(
         request=inline_serializer(
             name="ResendVerificationRequest",
@@ -114,8 +115,6 @@ class ResendVerificationEmailView(APIView):
             ),
         },
     )
-    permission_classes = [AllowAny]
-
     def post(self, request):
         email = request.data.get("email")
         if isinstance(email, str) and email.strip():
