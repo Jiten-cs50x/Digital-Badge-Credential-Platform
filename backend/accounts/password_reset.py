@@ -22,5 +22,4 @@ def send_password_reset_email(user):
             "This link expires after the configured password-reset timeout. "
             "If you did not request this change, you can ignore this email."
         ),
-        dedupe_key=f"password-reset:{user.pk}:{token}",
     )
