@@ -1,4 +1,7 @@
 from datetime import timedelta
+from decimal import Decimal
+
+from django.core.files.uploadedfile import SimpleUploadedFile
 
 from django.urls import reverse
 from django.utils import timezone
@@ -7,6 +10,8 @@ from rest_framework.test import APITestCase
 from accounts.models import User
 from events.models import Event
 from registrations.models import Registration, Team, TeamMembership
+from payments.models import Payment, PaymentSubmission
+from badges.models import BadgeAward, BadgeTemplate, EventBadge
 
 
 class CollectionPaginationTests(APITestCase):
@@ -296,3 +301,135 @@ class CollectionPaginationTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 1)
         self.assertEqual(response.data["results"][0]["id"], str(visible_team.pk))
+
+    def test_student_payment_list_is_paginated_and_filterable(self):
+        own_payment = Payment.objects.create(
+            registration=Registration.objects.create(
+                event=self.event, student=self.student, status=Registration.Status.APPROVED
+            ),
+            amount_due=Decimal("250.00"),
+        )
+        other_student = User.objects.create_user(
+            email="pagination-payment-other@example.com",
+            password="testpass123",
+            role=User.Role.STUDENT,
+        )
+        Payment.objects.create(
+            registration=Registration.objects.create(
+                event=self.event, student=other_student, status=Registration.Status.APPROVED
+            ),
+            amount_due=Decimal("300.00"),
+        )
+
+        self.client.force_authenticate(self.student)
+        response = self.client.get(
+            reverse("my-payments"),
+            {"status": Payment.Status.PENDING, "event": self.event.slug, "page_size": 1},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["id"], str(own_payment.pk))
+
+    def test_accounts_payment_queue_is_paginated_and_searchable(self):
+        accounts = User.objects.create_user(
+            email="pagination-accounts@example.com",
+            password="testpass123",
+            role=User.Role.ACCOUNTS,
+        )
+        for index in range(2):
+            student = User.objects.create_user(
+                email=f"pagination-payment-{index}@example.com",
+                password="testpass123",
+                role=User.Role.STUDENT,
+            )
+            registration = Registration.objects.create(
+                event=self.event, student=student, status=Registration.Status.APPROVED
+            )
+            payment = Payment.objects.create(
+                registration=registration, amount_due=Decimal("250.00")
+            )
+            PaymentSubmission.objects.create(
+                payment=payment,
+                utr=f"PAGINATIONUTR{index}",
+                amount_paid=Decimal("250.00"),
+                transaction_date=timezone.localdate(),
+                payer_name=f"Pagination Payer {index}",
+                receipt=SimpleUploadedFile(
+                    f"pagination-receipt-{index}.png",
+                    b"receipt",
+                    content_type="image/png",
+                ),
+                submitted_by=student,
+            )
+
+        self.client.force_authenticate(accounts)
+        response = self.client.get(
+            reverse("accounts-payment-review-queue"),
+            {"search": "pagination-1@example.com", "page_size": 1},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(len(response.data["results"]), 1)
+
+    def test_badge_award_list_is_paginated_and_filterable(self):
+        template = BadgeTemplate.objects.create(
+            name="Pagination Badge", created_by=self.admin
+        )
+        event_badge = EventBadge.objects.create(
+            event=self.event, badge_template=template
+        )
+        matching = BadgeAward.objects.create(
+            event_badge=event_badge,
+            student=self.student,
+            status=BadgeAward.Status.APPROVED,
+            category=BadgeAward.Category.WINNER,
+        )
+        other_student = User.objects.create_user(
+            email="pagination-award-other@example.com",
+            password="testpass123",
+            role=User.Role.STUDENT,
+        )
+        BadgeAward.objects.create(
+            event_badge=event_badge,
+            student=other_student,
+            status=BadgeAward.Status.PENDING,
+        )
+
+        self.client.force_authenticate(self.admin)
+        response = self.client.get(
+            reverse(
+                "event-badge-awards",
+                kwargs={"event_slug": self.event.slug, "event_badge_id": event_badge.pk},
+            ),
+            {
+                "status": BadgeAward.Status.APPROVED,
+                "category": BadgeAward.Category.WINNER,
+                "student": "pagination-student",
+                "page_size": 1,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["id"], str(matching.pk))
+
+    def test_badge_award_list_rejects_invalid_status_filter(self):
+        template = BadgeTemplate.objects.create(
+            name="Invalid Filter Badge", created_by=self.admin
+        )
+        event_badge = EventBadge.objects.create(
+            event=self.event, badge_template=template
+        )
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.get(
+            reverse(
+                "event-badge-awards",
+                kwargs={"event_slug": self.event.slug, "event_badge_id": event_badge.pk},
+            ),
+            {"status": "UNKNOWN"},
+        )
+
+        self.assertEqual(response.status_code, 400)
