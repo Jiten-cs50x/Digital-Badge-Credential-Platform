@@ -157,6 +157,10 @@ def test_adding_team_member_adjusts_per_participant_payment_and_supersedes_old_e
     assert old_submission.status == PaymentSubmission.Status.SUPERSEDED
     assert old_submission.reviewed_by == setup["admin"]
     assert old_submission.reviewed_at is not None
+    added_registration = Registration.objects.get(
+        event=setup["event"], student=setup["replacement"]
+    )
+    assert added_registration.status == Registration.Status.PENDING
     assert PaymentAuditLog.objects.filter(
         payment=payment, action="PAYMENT_AMOUNT_ADJUSTED"
     ).exists()
@@ -252,3 +256,7 @@ def test_per_team_pricing_does_not_change_when_member_is_added(reconciliation_se
     assert payment.amount_due == Decimal("250.00")
     assert payment.status == Payment.Status.VERIFIED
     assert submission.status == PaymentSubmission.Status.VERIFIED
+    added_registration = Registration.objects.get(
+        event=setup["event"], student=setup["replacement"]
+    )
+    assert added_registration.status == Registration.Status.APPROVED
