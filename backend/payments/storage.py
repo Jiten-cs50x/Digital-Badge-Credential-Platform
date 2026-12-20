@@ -2,17 +2,26 @@ from django.conf import settings
 from django.core.files.storage import FileSystemStorage
 
 
-class PrivatePaymentStorage(FileSystemStorage):
-    """Payment evidence storage outside the public MEDIA_ROOT."""
+if settings.USE_OBJECT_STORAGE:
+    from storages.backends.s3 import S3Storage
 
-    def __init__(self, *args, **kwargs):
-        kwargs.setdefault("location", settings.PRIVATE_MEDIA_ROOT)
-        kwargs.setdefault("base_url", None)
-        super().__init__(*args, **kwargs)
+    class PrivatePaymentStorage(S3Storage):
+        """Private R2 bucket storage; receipt access is mediated by the API."""
 
-    def url(self, name):
-        """Never expose payment evidence through a public storage URL."""
-        raise ValueError("Private payment files do not have public URLs.")
+        def url(self, name):
+            raise ValueError("Private payment files do not have public URLs.")
+
+else:
+    class PrivatePaymentStorage(FileSystemStorage):
+        """Local payment evidence storage outside the public MEDIA_ROOT."""
+
+        def __init__(self, *args, **kwargs):
+            kwargs.setdefault("location", settings.PRIVATE_MEDIA_ROOT)
+            kwargs.setdefault("base_url", None)
+            super().__init__(*args, **kwargs)
+
+        def url(self, name):
+            raise ValueError("Private payment files do not have public URLs.")
 
 
 private_payment_storage = PrivatePaymentStorage()
