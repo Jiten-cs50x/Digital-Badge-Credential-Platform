@@ -20,6 +20,7 @@ from .serializers import (
     CertificateTemplateSerializer,
     EventBadgeSerializer,
     ManualBadgeAwardCreateSerializer,
+    ManualCredentialIssueSerializer,
     BadgeAwardReviewSerializer,
     BulkBadgeAwardReviewSerializer,
     CredentialSerializer,
@@ -417,6 +418,82 @@ class MyCertificateDownloadView(APIView):
             f'attachment; filename="certificate-{credential.public_id}.pdf"'
         )
         return response
+
+
+class ManualCredentialIssueView(APIView):
+    """Issue a credential directly to an eligible student, recording the admin action."""
+
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+
+    def post(self, request, event_slug, event_badge_id):
+        serializer = ManualCredentialIssueSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        with transaction.atomic():
+            event_badge = get_object_or_404(
+                EventBadge.objects.select_for_update().select_related(
+                    "event", "badge_template"
+                ),
+                event__slug=event_slug,
+                pk=event_badge_id,
+            )
+            if not event_badge.is_active:
+                raise ValidationError({"detail": "Credentials cannot be issued for an inactive event badge."})
+
+            student = data["student"]
+            if not Registration.objects.filter(
+                event=event_badge.event,
+                student=student,
+                status=Registration.Status.APPROVED,
+            ).exists():
+                raise ValidationError({
+                    "student_id": "The student must have an approved registration for this event."
+                })
+
+            award = BadgeAward.objects.select_for_update().filter(
+                event_badge=event_badge,
+                student=student,
+            ).first()
+            if award is None:
+                award = BadgeAward.objects.create(
+                    event_badge=event_badge,
+                    student=student,
+                    status=BadgeAward.Status.APPROVED,
+                    category=data["category"],
+                    eligibility_reason=data["reason"],
+                    source=BadgeAward.Source.MANUAL,
+                    reviewed_by=request.user,
+                    reviewed_at=timezone.now(),
+                    review_notes="Direct manual credential issuance.",
+                )
+            elif award.status != BadgeAward.Status.APPROVED:
+                raise ValidationError({
+                    "award": "An existing pending or rejected award must be resolved before direct issuance."
+                })
+            elif award.category != data["category"]:
+                raise ValidationError({
+                    "category": "The existing approved award has a different category. Use the award review workflow."
+                })
+
+            existing = Credential.objects.filter(badge_award=award).first()
+            if existing is not None:
+                return Response(
+                    CredentialSerializer(existing).data,
+                    status=status.HTTP_200_OK,
+                )
+
+            credential = issue_credential(
+                award,
+                timezone.now(),
+                issued_by=request.user,
+                issuance_method=Credential.IssuanceMethod.MANUAL,
+            )
+
+        return Response(
+            CredentialSerializer(credential).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class CredentialIssueView(APIView):
