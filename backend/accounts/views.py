@@ -375,3 +375,123 @@ class PasswordResetConfirmView(APIView):
             {"detail": "Your password has been reset. You can now log in."},
             status=status.HTTP_200_OK,
         )
+
+
+class GoogleOAuthLoginView(APIView):
+    """Verify a Google ID token and issue this platform's JWT pair."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        request=inline_serializer(
+            name="GoogleOAuthLoginRequest",
+            fields={"credential": serializers.CharField()},
+        ),
+        responses={
+            200: inline_serializer(
+                name="GoogleOAuthLoginResponse",
+                fields={
+                    "access": serializers.CharField(),
+                    "refresh": serializers.CharField(),
+                    "user": UserSerializer(),
+                },
+            ),
+            400: OpenApiResponse(description="Invalid Google credential."),
+            503: OpenApiResponse(description="Google sign-in is not configured."),
+        },
+    )
+    def post(self, request):
+        import os
+
+        from django.contrib.auth import get_user_model
+        from django.db import IntegrityError
+        from google.auth.transport.requests import Request as GoogleRequest
+        from google.oauth2 import id_token
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        credential = request.data.get("credential")
+        if not isinstance(credential, str) or not credential.strip():
+            return Response(
+                {"detail": "A Google ID token is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        client_id = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
+        if not client_id:
+            return Response(
+                {"detail": "Google sign-in is not configured."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        try:
+            claims = id_token.verify_oauth2_token(
+                credential.strip(), GoogleRequest(), audience=client_id
+            )
+        except (ValueError, TypeError):
+            return Response(
+                {"detail": "The Google credential is invalid or expired."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        email = claims.get("email")
+        if (
+            not isinstance(email, str)
+            or not email.strip()
+            or claims.get("email_verified") is not True
+            or claims.get("iss") not in ("accounts.google.com", "https://accounts.google.com")
+            or not claims.get("sub")
+        ):
+            return Response(
+                {"detail": "Google did not provide a verified account identity."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        email = User.objects.normalize_email(email.strip())
+        try:
+            with transaction.atomic():
+                user = User.objects.select_for_update().filter(
+                    email__iexact=email
+                ).first()
+                if user is None:
+                    user = User(
+                        email=email,
+                        role=User.Role.STUDENT,
+                        is_active=True,
+                        is_email_verified=True,
+                        first_name=(claims.get("given_name") or "")[:150],
+                        last_name=(claims.get("family_name") or "")[:150],
+                    )
+                    user.set_unusable_password()
+                    user.save()
+                elif not user.is_active:
+                    return Response(
+                        {"detail": "This account is inactive. Contact an administrator."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+                elif not user.is_email_verified:
+                    # Google has independently verified control of this exact email.
+                    user.is_email_verified = True
+                    user.save(update_fields=["is_email_verified"])
+
+                refresh = RefreshToken.for_user(user)
+        except IntegrityError:
+            # A concurrent first-time Google login may have created the account.
+            user = User.objects.filter(email__iexact=email, is_active=True).first()
+            if user is None:
+                return Response(
+                    {"detail": "Unable to create or locate the account."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if not user.is_email_verified:
+                user.is_email_verified = True
+                user.save(update_fields=["is_email_verified"])
+            refresh = RefreshToken.for_user(user)
+
+        return Response(
+            {
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
+                "user": UserSerializer(user).data,
+            },
+            status=status.HTTP_200_OK,
+        )

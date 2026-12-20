@@ -8,6 +8,7 @@ from rest_framework_simplejwt.views import (
 from .views import (
     AssignUserRoleView,
     CurrentUserView,
+    GoogleOAuthLoginView,
     PasswordResetConfirmView,
     PasswordResetRequestView,
     RoleChangeAuditListView,
@@ -29,6 +30,7 @@ urlpatterns = [
         name="resend_verification",
     ),
     path("login/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
+    path("google/", GoogleOAuthLoginView.as_view(), name="google_oauth_login"),
     path("token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("logout/", TokenBlacklistView.as_view(), name="token_blacklist"),
     path("me/", CurrentUserView.as_view(), name="current_user"),
