@@ -12,6 +12,8 @@ from payments.models import EventPaymentConfig, Payment
 from payments.services import (
     create_individual_payment_obligation,
     create_team_payment_obligation,
+    reconcile_team_payment_obligation,
+    transfer_individual_payment_obligation,
 )
 from .models import (
     Attendance,
@@ -135,6 +137,9 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
                     )
             except IntegrityError:
                 return Response({"detail": "The substitute already has a registration for this event."}, status=409)
+            transfer_individual_payment_obligation(
+                original, replacement, actor=request.user, reason=reason
+            )
             original.status = Registration.Status.REPLACED
             original.review_notes = f"{original.review_notes}\nReplaced by an administrator: {reason}".strip()
             original.save(update_fields=["status", "review_notes"])
@@ -440,6 +445,9 @@ class TeamViewSet(viewsets.ModelViewSet):
             TeamMembershipAddition.objects.create(
                 event=event, team=team, membership=membership,
                 added_by=request.user, reason=reason,
+            )
+            reconcile_team_payment_obligation(
+                team, actor=request.user, reason=f"Team member added: {reason}"
             )
         return Response(TeamMembershipSerializer(membership).data, status=201)
 
