@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 
@@ -184,13 +185,22 @@ class Credential(models.Model):
     class IssuanceMethod(models.TextChoices):
         AWARD = "AWARD", "Approved award"
         MANUAL = "MANUAL", "Manual issuance"
+        REISSUE = "REISSUE", "Replacement issuance"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    badge_award = models.OneToOneField(
+    badge_award = models.ForeignKey(
         BadgeAward,
         on_delete=models.PROTECT,
-        related_name="credential",
+        related_name="credentials",
     )
+    replaces = models.OneToOneField(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="replacement",
+    )
+    replacement_reason = models.TextField(blank=True)
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     issued_at = models.DateTimeField(default=timezone.now, editable=False)
     issued_by = models.ForeignKey(
@@ -221,6 +231,9 @@ class Credential(models.Model):
 
     class Meta:
         ordering = ["-issued_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["badge_award"], condition=Q(is_revoked=False), name="unique_active_credential_per_award")
+        ]
         indexes = [models.Index(fields=["is_revoked", "issued_at"], name="badges_cre_is_revo_2d91f0_idx")]
 
     def __str__(self):
