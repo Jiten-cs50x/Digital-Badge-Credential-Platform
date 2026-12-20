@@ -5,6 +5,7 @@ from .views import (
     BadgeAwardReviewView,
     BulkBadgeAwardReviewView,
     CredentialIssueView,
+    BulkCredentialIssueView,
     ManualCredentialIssueView,
     CredentialRevokeView,
     CertificateTemplateListCreateView,
@@ -46,6 +47,11 @@ urlpatterns = [
         "events/<slug:event_slug>/badges/<uuid:event_badge_id>/credentials/issue-manual/",
         ManualCredentialIssueView.as_view(),
         name="manual-credential-issue",
+    ),
+    path(
+        "badge-awards/bulk-issue-credentials/",
+        BulkCredentialIssueView.as_view(),
+        name="badge-award-bulk-issue-credentials",
     ),
     path(
         "badge-awards/<uuid:award_id>/issue-credential/",
