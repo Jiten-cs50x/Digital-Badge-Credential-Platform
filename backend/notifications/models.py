@@ -27,7 +27,7 @@ class OutboundEmail(models.Model):
     class Meta:
         ordering = ["created_at"]
         indexes = [
-            models.Index(fields=["status", "next_attempt_at"]),
+            models.Index(fields=["status", "next_attempt_at"], name="notif_status_retry_idx"),
         ]
 
     def __str__(self):
