@@ -139,7 +139,7 @@ class PaymentSubmission(models.Model):
     amount_paid = models.DecimalField(max_digits=10, decimal_places=2)
     transaction_date = models.DateField()
     payer_name = models.CharField(max_length=255)
-    receipt = models.FileField(upload_to="payment_receipts/")
+    receipt = models.FileField(upload_to="payment_receipts/", storage=__import__("payments.storage", fromlist=["private_payment_storage"]).private_payment_storage)
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
