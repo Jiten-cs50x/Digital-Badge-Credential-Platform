@@ -134,6 +134,7 @@ class PaymentSubmission(models.Model):
         PENDING = "PENDING", "Pending verification"
         VERIFIED = "VERIFIED", "Verified"
         REJECTED = "REJECTED", "Rejected"
+        SUPERSEDED = "SUPERSEDED", "Superseded by payment adjustment"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="submissions")
