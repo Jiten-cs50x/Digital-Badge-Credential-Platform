@@ -283,6 +283,12 @@ def reconcile_team_payment_obligation(team, *, actor, reason):
             unit_fee = Decimal(str(fee_snapshot))
         elif original_count:
             unit_fee = payment.amount_due / Decimal(str(original_count))
+            # Backfill the unit fee once for obligations created before fee snapshots
+            # were added, so subsequent membership changes use the same original rate.
+            if creation_log:
+                metadata["fee_amount_snapshot"] = str(unit_fee)
+                creation_log.metadata = metadata
+                creation_log.save(update_fields=["metadata"])
         else:
             raise PaymentReconciliationError(
                 "The original per-participant pricing snapshot is unavailable; manual reconciliation is required."
