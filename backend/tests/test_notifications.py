@@ -180,3 +180,69 @@ def test_failed_email_can_be_manually_requeued():
     assert queued.attempts == 0
     assert queued.last_error == ""
     assert queued.next_attempt_at <= timezone.now()
+
+
+def test_resend_backend_posts_email_over_https(monkeypatch, settings):
+    import json
+    from unittest.mock import MagicMock
+
+    from django.core.mail import EmailMessage
+    from notifications.email_backend import ResendEmailBackend
+
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_secret")
+    settings.DEFAULT_FROM_EMAIL = "Digital Badges <no-reply@example.com>"
+    response = MagicMock()
+    response.status = 200
+
+    with patch("notifications.email_backend.urlopen", return_value=response) as send:
+        count = ResendEmailBackend().send_messages([
+            EmailMessage("Welcome", "Hello there", to=["student@example.com"])
+        ])
+
+    assert count == 1
+    request = send.call_args.args[0]
+    payload = json.loads(request.data.decode("utf-8"))
+    assert request.full_url == "https://api.resend.com/emails"
+    assert request.get_header("Authorization") == "Bearer re_test_secret"
+    assert payload == {
+        "from": "Digital Badges <no-reply@example.com>",
+        "to": ["student@example.com"],
+        "subject": "Welcome",
+        "text": "Hello there",
+    }
+
+
+def test_resend_backend_requires_api_key(monkeypatch):
+    from django.core.mail import EmailMessage
+    from notifications.email_backend import ResendEmailBackend
+
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="RESEND_API_KEY"):
+        ResendEmailBackend().send_messages([
+            EmailMessage("Welcome", "Hello", to=["student@example.com"])
+        ])
+
+
+def test_external_email_worker_endpoint_requires_job_token(
+    api_client, monkeypatch, settings
+):
+    settings.OUTBOUND_EMAIL_JOB_TOKEN = "a-long-test-token"
+    response = api_client.post(reverse("process-outbound-emails"), {}, format="json")
+    assert response.status_code == 403
+
+
+def test_external_email_worker_endpoint_triggers_command(
+    api_client, settings
+):
+    settings.OUTBOUND_EMAIL_JOB_TOKEN = "a-long-test-token"
+    with patch("notifications.views.call_command") as run_worker:
+        response = api_client.post(
+            reverse("process-outbound-emails"),
+            {},
+            format="json",
+            HTTP_X_JOB_TOKEN="a-long-test-token",
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "processed"}
+    run_worker.assert_called_once_with("process_outbound_emails", batch_size=50)
