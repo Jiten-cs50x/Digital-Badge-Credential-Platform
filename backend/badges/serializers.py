@@ -281,6 +281,19 @@ class BulkBadgeAwardReviewSerializer(BadgeAwardReviewSerializer):
         return value
 
 
+class BulkCredentialIssueSerializer(serializers.Serializer):
+    award_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        allow_empty=False,
+        max_length=500,
+    )
+
+    def validate_award_ids(self, value):
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("Duplicate award IDs are not allowed.")
+        return value
+
+
 class CredentialSerializer(serializers.ModelSerializer):
     class Meta:
         model = Credential
