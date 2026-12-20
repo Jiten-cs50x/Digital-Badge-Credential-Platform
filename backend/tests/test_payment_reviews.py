@@ -95,12 +95,14 @@ def test_accounts_can_view_pending_payment_review_queue(payment_review_setup):
     response = setup["accounts_client"].get("/api/v1/payments/review-queue/")
 
     assert response.status_code == 200
-    assert len(response.data) == 1
-    assert response.data[0]["id"] == str(setup["submission"].pk)
-    assert response.data[0]["event_title"] == setup["event"].title
-    assert response.data[0]["owner_type"] == "REGISTRATION"
-    assert response.data[0]["amount_due"] == "250.00"
-    assert "receipt" not in response.data[0]
+    assert response.data["count"] == 1
+    assert len(response.data["results"]) == 1
+    result = response.data["results"][0]
+    assert result["id"] == str(setup["submission"].pk)
+    assert result["event_title"] == setup["event"].title
+    assert result["owner_type"] == "REGISTRATION"
+    assert result["amount_due"] == "250.00"
+    assert "receipt" not in result
 
 
 @pytest.mark.django_db
