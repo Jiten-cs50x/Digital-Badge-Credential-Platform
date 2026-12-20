@@ -23,6 +23,7 @@ from .serializers import (
     ManualCredentialIssueSerializer,
     BadgeAwardReviewSerializer,
     BulkBadgeAwardReviewSerializer,
+    BulkCredentialIssueSerializer,
     CredentialSerializer,
     CredentialRevocationSerializer,
     PublicCredentialVerificationSerializer,
@@ -529,6 +530,74 @@ class CredentialIssueView(APIView):
             CredentialSerializer(credential).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class BulkCredentialIssueView(APIView):
+    """Issue credentials for a batch of approved awards as one atomic operation."""
+
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+
+    def post(self, request):
+        serializer = BulkCredentialIssueSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        award_ids = serializer.validated_data["award_ids"]
+
+        with transaction.atomic():
+            awards = list(
+                BadgeAward.objects.select_for_update()
+                .filter(pk__in=award_ids)
+                .select_related(
+                    "student", "event_badge__event", "event_badge__badge_template"
+                )
+                .order_by("pk")
+            )
+            found_ids = {award.pk for award in awards}
+            if len(found_ids) != len(award_ids):
+                raise ValidationError({
+                    "award_ids": "One or more award IDs do not exist."
+                })
+
+            ineligible = [
+                str(award.pk)
+                for award in awards
+                if award.status != BadgeAward.Status.APPROVED
+            ]
+            if ineligible:
+                raise ValidationError({
+                    "award_ids": (
+                        "Every award must be approved. Ineligible awards: "
+                        + ", ".join(ineligible)
+                    )
+                })
+
+            existing_credentials = {
+                credential.badge_award_id: credential
+                for credential in Credential.objects.filter(
+                    badge_award_id__in=award_ids
+                )
+            }
+            issued_at = timezone.now()
+            created_count = 0
+            for award in awards:
+                if award.pk not in existing_credentials:
+                    credential = issue_credential(
+                        award,
+                        issued_at,
+                        issued_by=request.user,
+                    )
+                    existing_credentials[award.pk] = credential
+                    created_count += 1
+
+        credentials = [
+            existing_credentials[award_id]
+            for award_id in award_ids
+        ]
+        return Response({
+            "requested_count": len(award_ids),
+            "created_count": created_count,
+            "already_issued_count": len(award_ids) - created_count,
+            "credentials": CredentialSerializer(credentials, many=True).data,
+        }, status=status.HTTP_200_OK)
 
 
 class CredentialRevokeView(APIView):
