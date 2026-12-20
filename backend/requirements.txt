@@ -1,8 +1,9 @@
-﻿asgiref==3.13.0
+asgiref==3.13.0
 attrs==26.1.0
 colorama==0.4.6
 coverage==7.18.0
 Django==5.2.19
+gunicorn>=23,<24
 whitenoise>=6.9,<7
 google-auth[requests]>=2.40,<3
 django-cors-headers==4.9.0
