@@ -51,3 +51,6 @@ htmlcov/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Private payment evidence (never commit uploaded receipts)
+private_media/
