@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from registrations.models import Registration, Team, TeamMembership
+from notifications.messages import queue_payment_review
 
 from .models import EventPaymentConfig, Payment, PaymentAuditLog, PaymentSubmission
 
@@ -247,6 +248,7 @@ def review_payment_submission(submission, *, actor, decision, review_notes=""):
             "review_decision": decision,
         },
     )
+    queue_payment_review(locked_submission)
     return locked_submission
 
 
