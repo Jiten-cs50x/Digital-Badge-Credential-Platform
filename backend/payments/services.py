@@ -1,9 +1,7 @@
-from decimal import Decimal
 from pathlib import Path
 
 from django.core.files.base import ContentFile
 from django.db import transaction
-from django.utils import timezone
 
 from registrations.models import Registration, Team, TeamMembership
 
@@ -106,7 +104,7 @@ def create_team_payment_obligation(team, *, actor):
     if locked_team.status not in [Team.Status.PENDING, Team.Status.APPROVED]:
         raise PaymentObligationError("A team must be submitted before its payment can be created.")
 
-    accepted_count = TeamMembership.objects.select_for_update().filter(
+    accepted_count = TeamMembership.objects.filter(
         team=locked_team,
         status=TeamMembership.Status.ACCEPTED,
     ).count()
