@@ -366,7 +366,7 @@ class CollectionPaginationTests(APITestCase):
         self.client.force_authenticate(accounts)
         response = self.client.get(
             reverse("accounts-payment-review-queue"),
-            {"search": "pagination-1@example.com", "page_size": 1},
+            {"search": "PAGINATIONUTR1", "page_size": 1},
         )
 
         self.assertEqual(response.status_code, 200)
