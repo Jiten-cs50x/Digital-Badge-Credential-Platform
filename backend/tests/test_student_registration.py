@@ -7,6 +7,7 @@ from rest_framework import status
 
 from accounts.models import User
 from accounts.verification import VERIFICATION_SALT
+from notifications.models import OutboundEmail
 
 pytestmark = pytest.mark.django_db
 
@@ -30,9 +31,9 @@ def test_public_registration_creates_unverified_student_and_sends_verification_e
     assert user.role == User.Role.STUDENT
     assert user.is_active is True
     assert user.is_email_verified is False
-    assert len(mail.outbox) == 1
-    assert mail.outbox[0].to == [user.email]
-    assert "verify-email?token=" in mail.outbox[0].body
+    queued = OutboundEmail.objects.get(recipient=user.email)
+    assert queued.status == OutboundEmail.Status.PENDING
+    assert "verify-email?token=" in queued.message
 
 
 def test_public_registration_rejects_duplicate_email(api_client, student):
@@ -115,7 +116,7 @@ def test_resend_verification_email_sends_for_pending_student(api_client):
         format="json",
     )
     assert response.status_code == status.HTTP_200_OK
-    assert len(mail.outbox) == 1
+    assert OutboundEmail.objects.filter(recipient="resend@example.com", status=OutboundEmail.Status.PENDING).count() == 1
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
@@ -126,5 +127,5 @@ def test_resend_verification_response_does_not_disclose_unknown_email(api_client
         format="json",
     )
     assert response.status_code == status.HTTP_200_OK
-    assert len(mail.outbox) == 0
+    assert OutboundEmail.objects.count() == 0
     assert "If an unverified" in response.data["detail"]
