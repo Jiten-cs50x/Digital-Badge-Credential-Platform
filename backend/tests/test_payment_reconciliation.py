@@ -32,6 +32,7 @@ def reconciliation_setup(db):
     leader = User.objects.create_user(email="reconcile-leader@example.com", password="test-password-123")
     member = User.objects.create_user(email="reconcile-member@example.com", password="test-password-123")
     replacement = User.objects.create_user(email="reconcile-replacement@example.com", password="test-password-123")
+    solo = User.objects.create_user(email="reconcile-solo@example.com", password="test-password-123")
     event = Event.objects.create(
         title="Payment Reconciliation Event",
         description="Payment reconciliation tests",
@@ -91,6 +92,7 @@ def reconciliation_setup(db):
         "leader": leader,
         "member": member,
         "replacement": replacement,
+        "solo": solo,
         "event": event,
         "config": config,
         "team": team,
@@ -189,7 +191,9 @@ def test_team_substitution_keeps_verified_payment_when_member_count_is_unchanged
 @pytest.mark.django_db
 def test_individual_substitution_transfers_existing_payment_obligation(reconciliation_setup):
     setup = reconciliation_setup
-    original = setup["leader_registration"]
+    original = Registration.objects.create(
+        event=setup["event"], student=setup["solo"], status=Registration.Status.PENDING
+    )
     payment = Payment.objects.create(
         registration=original,
         amount_due=Decimal("250.00"),
