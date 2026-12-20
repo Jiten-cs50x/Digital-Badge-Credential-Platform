@@ -247,18 +247,22 @@ def test_admin_can_approve_paid_registration_after_payment_verification(payment_
 @pytest.mark.django_db
 def test_paid_team_cannot_be_approved_before_team_payment_verification(payment_review_setup):
     setup = payment_review_setup
+    team_student = User.objects.create_user(
+        email="team-review-student@example.com",
+        password="test-password-123",
+    )
     team = Team.objects.create(
         event=setup["event"],
         name="Payment Review Team",
-        leader=setup["student"],
+        leader=team_student,
         status=Team.Status.PENDING,
     )
     TeamMembership.objects.create(
         team=team,
-        student=setup["student"],
+        student=team_student,
         role=TeamMembership.Role.LEADER,
         status=TeamMembership.Status.ACCEPTED,
-        invited_by=setup["student"],
+        invited_by=team_student,
     )
     team_payment = Payment.objects.create(team=team, amount_due=Decimal("250.00"))
 
