@@ -58,7 +58,8 @@ def test_unverified_student_cannot_obtain_jwt_tokens(api_client):
     user = User.objects.create_user(
         email="pending@example.com",
         password="StrongPassword!928",
-        is_active=True,\n        is_email_verified=False,
+        is_active=True,
+        is_email_verified=False,
     )
     response = api_client.post(
         reverse("token_obtain_pair"),
