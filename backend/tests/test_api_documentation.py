@@ -28,6 +28,9 @@ def test_openapi_schema_documents_badge_payment_and_team_workflows():
     assert "get" in paths["/api/v1/payments/review-queue/"]
     assert "post" in paths["/api/v1/teams/{id}/invite/"]
     assert "post" in paths["/api/v1/credentials/{credential_id}/replace/"]
+    assert "post" in paths["/api/v1/auth/login/"]
+    assert "post" in paths["/api/v1/auth/token/refresh/"]
+    assert "post" in paths["/api/v1/auth/logout/"]
 
 
 def test_swagger_ui_endpoint_is_available():
