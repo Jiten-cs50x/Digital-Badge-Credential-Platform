@@ -160,3 +160,7 @@ class EventScheduleHistory(models.Model):
 
     def __str__(self):
         return f"Schedule change for {self.event.title} at {self.changed_at}"
+
+
+# Module-level aliases allow drf-spectacular to resolve nested TextChoices.
+EventStatusChoices = Event.Status
