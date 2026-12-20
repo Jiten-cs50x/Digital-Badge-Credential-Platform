@@ -716,8 +716,9 @@ def test_student_can_list_only_their_own_credentials(
     response = api_client.get(reverse("my-credentials"))
 
     assert response.status_code == status.HTTP_200_OK
-    assert len(response.data) == 1
-    assert response.data[0]["id"] == str(own_credential.pk)
+    assert response.data["count"] == 1
+    assert len(response.data["results"]) == 1
+    assert response.data["results"][0]["id"] == str(own_credential.pk)
 
 
 def test_public_verification_returns_valid_credential_without_login(
