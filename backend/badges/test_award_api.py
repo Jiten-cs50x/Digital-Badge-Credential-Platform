@@ -11,6 +11,7 @@ from rest_framework import status
 from badges.models import BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge
 from events.models import Event
 from registrations.models import Attendance, Registration, Team, TeamMembership
+from notifications.models import OutboundEmail
 
 pytestmark = pytest.mark.django_db
 
@@ -619,6 +620,8 @@ def test_admin_can_issue_credential_for_approved_award(
     assert credential.issuance_method == Credential.IssuanceMethod.AWARD
     assert response.data["issued_by"] == admin.pk
     assert response.data["issuance_method"] == Credential.IssuanceMethod.AWARD
+    notification = OutboundEmail.objects.get(recipient=student.email)
+    assert "credential issued" in notification.subject.lower()
 
 
 @pytest.mark.parametrize(
