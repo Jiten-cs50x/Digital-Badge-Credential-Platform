@@ -5,6 +5,12 @@ from events.models import Event
 from .models import Attendance, Registration, Team, TeamMembership
 
 
+REVIEW_DECISION_CHOICES = [
+    (Registration.Status.APPROVED, "Approved"),
+    (Registration.Status.REJECTED, "Rejected"),
+]
+
+
 class RegistrationCreateSerializer(serializers.Serializer):
     answers = serializers.JSONField(required=False, default=dict)
 
@@ -84,12 +90,7 @@ class RegistrationSerializer(serializers.ModelSerializer):
 
 
 class RegistrationReviewSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(
-        choices=[
-            (Registration.Status.APPROVED, "Approved"),
-            (Registration.Status.REJECTED, "Rejected"),
-        ]
-    )
+    status = serializers.ChoiceField(choices=REVIEW_DECISION_CHOICES)
     review_notes = serializers.CharField(required=False, allow_blank=True, default="")
 
 
@@ -130,7 +131,7 @@ class TeamInviteSerializer(serializers.Serializer):
 
 
 class TeamReviewSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(choices=[Team.Status.APPROVED, Team.Status.REJECTED])
+    status = serializers.ChoiceField(choices=REVIEW_DECISION_CHOICES)
     review_notes = serializers.CharField(required=False, allow_blank=True, default="")
 
 
