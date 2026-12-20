@@ -123,3 +123,21 @@ def test_accounts_role_cannot_manage_platform_roles(api_client, make_user, stude
     api_client.force_authenticate(accounts_user)
     response = api_client.get(reverse("role_management_users"))
     assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+def test_admin_cannot_promote_unverified_student(api_client, admin, make_user):
+    pending = make_user("pending-role@example.com")
+    pending.is_email_verified = False
+    pending.save(update_fields=["is_email_verified"])
+    api_client.force_authenticate(admin)
+
+    response = api_client.post(
+        reverse("assign_user_role", kwargs={"user_id": pending.pk}),
+        {"role": User.Role.ADMIN},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    pending.refresh_from_db()
+    assert pending.role == User.Role.STUDENT
+    assert not UserRoleChange.objects.filter(target=pending).exists()
