@@ -1,7 +1,10 @@
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import status, viewsets
+from rest_framework.exceptions import ValidationError
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -102,13 +105,41 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
         if not self.is_admin():
             queryset = queryset.filter(student=self.request.user)
         status_filter = self.request.query_params.get("status")
-        if status_filter in Registration.Status.values:
+        if status_filter:
+            if status_filter not in Registration.Status.values:
+                raise ValidationError({"status": "Invalid registration status."})
             queryset = queryset.filter(status=status_filter)
+
+        event_filter = self.request.query_params.get("event")
+        if event_filter:
+            event_query = Q(event__slug=event_filter)
+            try:
+                event_query |= Q(event_id=event_filter)
+            except (ValueError, TypeError):
+                pass
+            queryset = queryset.filter(event_query)
+
+        submitted_after = self.request.query_params.get("submitted_after")
+        submitted_before = self.request.query_params.get("submitted_before")
+        for parameter, value, lookup in (
+            ("submitted_after", submitted_after, "submitted_at__gte"),
+            ("submitted_before", submitted_before, "submitted_at__lte"),
+        ):
+            if value:
+                parsed = parse_datetime(value)
+                if parsed is None:
+                    raise ValidationError({parameter: "Use a valid ISO 8601 date-time."})
+                queryset = queryset.filter(**{lookup: parsed})
+
         return queryset
 
     @action(detail=False, methods=["get"])
     def me(self, request):
         registrations = self.get_queryset().filter(student=request.user)
+        page = self.paginate_queryset(registrations)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
         return Response(self.get_serializer(registrations, many=True).data)
 
     @action(detail=True, methods=["post"])
