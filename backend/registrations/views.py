@@ -190,9 +190,11 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
             registration = get_object_or_404(Registration.objects.select_for_update(), pk=pk)
             if registration.status != Registration.Status.WAITLISTED:
                 return Response({"detail": "Only waitlisted registrations can be admitted."}, status=400)
+            if EventPaymentConfig.objects.filter(event=event, is_paid=True).exists():
+                create_individual_payment_obligation(registration, actor=request.user)
             if not verified_payment_exists_for_registration(registration):
                 return Response({
-                    "detail": "Payment must be verified by Accounts before this registration can be admitted."
+                    "detail": "A payment obligation has been created or is awaiting verification. Accounts must verify payment before this registration can be admitted."
                 }, status=409)
             count = Registration.objects.filter(event=event, status=Registration.Status.APPROVED).count()
             if event.capacity is not None and count >= event.capacity:
