@@ -5,6 +5,8 @@ from rest_framework.generics import RetrieveAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework import serializers
+from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 
 from .models import User
 from .serializers import StudentRegistrationSerializer, UserSerializer
@@ -20,6 +22,19 @@ class CurrentUserView(RetrieveAPIView):
 
 
 class StudentRegistrationView(APIView):
+    @extend_schema(
+        request=StudentRegistrationSerializer,
+        responses={
+            201: inline_serializer(
+                name="StudentRegistrationResponse",
+                fields={
+                    "detail": serializers.CharField(),
+                    "email": serializers.EmailField(),
+                },
+            ),
+            400: OpenApiResponse(description="Invalid registration details."),
+        },
+    )
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -40,6 +55,19 @@ class StudentRegistrationView(APIView):
 
 
 class VerifyEmailView(APIView):
+    @extend_schema(
+        request=inline_serializer(
+            name="EmailVerificationRequest",
+            fields={"token": serializers.CharField()},
+        ),
+        responses={
+            200: inline_serializer(
+                name="EmailVerificationResponse",
+                fields={"detail": serializers.CharField()},
+            ),
+            400: OpenApiResponse(description="Invalid or expired verification token."),
+        },
+    )
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -74,6 +102,18 @@ class VerifyEmailView(APIView):
 
 
 class ResendVerificationEmailView(APIView):
+    @extend_schema(
+        request=inline_serializer(
+            name="ResendVerificationRequest",
+            fields={"email": serializers.EmailField()},
+        ),
+        responses={
+            200: inline_serializer(
+                name="ResendVerificationResponse",
+                fields={"detail": serializers.CharField()},
+            ),
+        },
+    )
     permission_classes = [AllowAny]
 
     def post(self, request):
