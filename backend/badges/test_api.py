@@ -36,7 +36,8 @@ def test_admin_can_create_and_list_badge_templates(api_client, admin):
 
     list_response = api_client.get(reverse("badge-template-list"))
     assert list_response.status_code == status.HTTP_200_OK
-    assert len(list_response.data) == 1
+    assert list_response.data["count"] == 1
+    assert len(list_response.data["results"]) == 1
 
 
 def test_student_cannot_manage_badge_templates(api_client, student):
@@ -114,7 +115,8 @@ def test_admin_can_list_badges_assigned_to_event(api_client, admin, event):
     )
 
     assert response.status_code == status.HTTP_200_OK
-    assert response.data[0]["id"] == str(event_badge.pk)
+    assert response.data["count"] == 1
+    assert response.data["results"][0]["id"] == str(event_badge.pk)
 
 
 def test_inactive_template_cannot_be_assigned(api_client, admin, event):
