@@ -50,3 +50,27 @@ class EmailVerifiedTokenObtainPairSerializer(TokenObtainPairSerializer):
                 code="email_not_verified",
             )
         return data
+
+
+from .models import UserRoleChange
+
+
+class RoleAssignmentSerializer(serializers.Serializer):
+    role = serializers.ChoiceField(choices=User.Role.choices)
+
+
+class RoleChangeAuditSerializer(serializers.ModelSerializer):
+    actor_email = serializers.EmailField(source="actor.email", read_only=True)
+    target_email = serializers.EmailField(source="target.email", read_only=True)
+
+    class Meta:
+        model = UserRoleChange
+        fields = [
+            "id",
+            "actor_email",
+            "target_email",
+            "previous_role",
+            "new_role",
+            "changed_at",
+        ]
+        read_only_fields = fields
