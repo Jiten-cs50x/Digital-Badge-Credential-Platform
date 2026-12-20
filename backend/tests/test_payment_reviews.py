@@ -12,6 +12,7 @@ from rest_framework.test import APIClient
 
 from events.models import Event
 from payments.models import EventPaymentConfig, Payment, PaymentAuditLog, PaymentSubmission
+from notifications.models import OutboundEmail
 from registrations.models import Registration, Team, TeamMembership
 
 User = get_user_model()
@@ -141,6 +142,9 @@ def test_accounts_can_verify_submission_and_payment(payment_review_setup):
         actor=setup["accounts"],
         action="PAYMENT_VERIFIED",
     ).exists()
+    notification = OutboundEmail.objects.get(recipient=setup["student"].email)
+    assert notification.status == OutboundEmail.Status.PENDING
+    assert "verified" in notification.message.lower()
 
 
 @pytest.mark.django_db
