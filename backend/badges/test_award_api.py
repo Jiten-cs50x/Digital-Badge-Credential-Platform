@@ -47,13 +47,14 @@ def test_admin_can_manually_nominate_approved_student(
 
     response = api_client.post(
         award_url(event, event_badge),
-        {"student_id": student.pk, "eligibility_reason": "Selected by the event panel."},
+        {"student_id": student.pk, "eligibility_reason": "Selected by the event panel.", "category": BadgeAward.Category.WINNER},
         format="json",
     )
 
     assert response.status_code == status.HTTP_201_CREATED
     assert response.data["source"] == BadgeAward.Source.MANUAL
     assert response.data["status"] == BadgeAward.Status.PENDING
+    assert response.data["category"] == BadgeAward.Category.WINNER
     assert BadgeAward.objects.get().student == student
 
 
@@ -522,6 +523,10 @@ def test_admin_can_issue_credential_for_approved_award(
     assert credential.snapshot["event_title"] == event.title
     assert credential.snapshot["student_name"] == (student.get_full_name().strip() or "Student")
     assert credential.snapshot["issued_at"] == credential.issued_at.isoformat()
+    assert credential.issued_by == admin
+    assert credential.issuance_method == Credential.IssuanceMethod.AWARD
+    assert response.data["issued_by"] == admin.pk
+    assert response.data["issuance_method"] == Credential.IssuanceMethod.AWARD
 
 
 @pytest.mark.parametrize(
