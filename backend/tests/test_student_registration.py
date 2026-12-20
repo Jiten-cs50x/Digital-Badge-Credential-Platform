@@ -30,7 +30,8 @@ def test_public_registration_creates_inactive_student_and_sends_verification_ema
     assert response.status_code == status.HTTP_201_CREATED
     user = User.objects.get(email="newstudent@example.com")
     assert user.role == User.Role.STUDENT
-    assert user.is_active is False
+    assert user.is_active is True
+    assert user.is_email_verified is False
     assert len(mail.outbox) == 1
     assert mail.outbox[0].to == [user.email]
     assert "verify-email?token=" in mail.outbox[0].body
