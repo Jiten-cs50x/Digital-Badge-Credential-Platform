@@ -33,7 +33,10 @@ def test_openapi_schema_documents_badge_payment_and_team_workflows():
     assert "post" in paths["/api/v1/auth/resend-verification/"]
     assert "post" in paths["/api/v1/auth/login/"]
     assert "post" in paths["/api/v1/auth/token/refresh/"]
-    assert "post" in paths["/api/v1/auth/logout/"]\n    assert "get" in paths["/api/v1/auth/users/"]\n    assert "post" in paths["/api/v1/auth/users/{user_id}/role/"]\n    assert "get" in paths["/api/v1/auth/role-changes/"]
+    assert "post" in paths["/api/v1/auth/logout/"]
+    assert "get" in paths["/api/v1/auth/users/"]
+    assert "post" in paths["/api/v1/auth/users/{user_id}/role/"]
+    assert "get" in paths["/api/v1/auth/role-changes/"]
 
 
 def test_swagger_ui_endpoint_is_available():
