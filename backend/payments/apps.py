@@ -1,1 +1,6 @@
-from django.apps import AppConfig\n\n\nclass PaymentsConfig(AppConfig):\n    default_auto_field = "django.db.models.BigAutoField"\n    name = "payments"\n
+from django.apps import AppConfig
+
+
+class PaymentsConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "payments"
