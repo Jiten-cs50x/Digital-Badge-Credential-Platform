@@ -127,6 +127,10 @@ if DATABASE_URL:
     # Neon connections must be encrypted. Preserve stronger provider-supplied
     # settings such as verify-full when present.
     database_options.setdefault("sslmode", "require")
+    if database_options["sslmode"] not in {"require", "verify-ca", "verify-full"}:
+        raise ImproperlyConfigured(
+            "DATABASE_URL must use an SSL mode that verifies or requires encryption."
+        )
     database_options.setdefault("connect_timeout", "10")
 
     DATABASES = {
@@ -152,7 +156,7 @@ else:
             "HOST": os.getenv("DB_HOST", "127.0.0.1"),
             "PORT": os.getenv("DB_PORT", "5432"),
             "OPTIONS": {
-                "sslmode": os.getenv("DB_SSLMODE", "prefer"),
+                "sslmode": os.getenv("DB_SSLMODE", "prefer" if DEBUG else "require"),
                 "connect_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "10")),
             },
             "CONN_MAX_AGE": DATABASE_CONNECTION_MAX_AGE,
