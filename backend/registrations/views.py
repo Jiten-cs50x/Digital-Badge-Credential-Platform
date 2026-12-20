@@ -12,6 +12,11 @@ from rest_framework.response import Response
 from accounts.models import User
 from events.models import Event
 from payments.models import EventPaymentConfig, Payment
+from notifications.messages import (
+    queue_registration_status,
+    queue_team_invitation,
+    queue_team_status,
+)
 from payments.services import (
     create_individual_payment_obligation,
     create_team_payment_obligation,
@@ -259,6 +264,7 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
             registration.reviewed_at = timezone.now()
             registration.save(update_fields=["status", "review_notes", "reviewed_by", "reviewed_at"])
         registration = self.get_queryset().get(pk=registration.pk)
+        queue_registration_status(registration)
         return Response(RegistrationSerializer(registration).data)
 
     @action(detail=True, methods=["post"])
@@ -434,6 +440,7 @@ class TeamViewSet(viewsets.ModelViewSet):
                 )
             except IntegrityError:
                 return Response({"detail": "This student has already been invited."}, status=409)
+        queue_team_invitation(membership)
         return Response(TeamMembershipSerializer(membership).data, status=201)
 
 
@@ -626,6 +633,7 @@ class TeamViewSet(viewsets.ModelViewSet):
             team.submitted_at = timezone.now()
             team.save(update_fields=["status", "submitted_at", "updated_at"])
             create_team_payment_obligation(team, actor=request.user)
+        queue_team_status(team)
         return Response(TeamSerializer(team).data)
 
     @action(detail=True, methods=["post"])
