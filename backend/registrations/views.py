@@ -53,10 +53,22 @@ def event_registration_is_open(event, now=None):
 
 
 def verified_payment_exists_for_registration(registration):
-    """Free events need no payment; existing paid obligations always require verification."""
+    """Accept verified individual payment or the verified payment for an approved team."""
     payment = Payment.objects.filter(registration=registration).first()
     if payment:
         return payment.status == Payment.Status.VERIFIED
+
+    team_membership = TeamMembership.objects.filter(
+        team__event_id=registration.event_id,
+        team__status=Team.Status.APPROVED,
+        student_id=registration.student_id,
+        status=TeamMembership.Status.ACCEPTED,
+    ).first()
+    if team_membership:
+        team_payment = Payment.objects.filter(team=team_membership.team).first()
+        if team_payment:
+            return team_payment.status == Payment.Status.VERIFIED
+
     return not EventPaymentConfig.objects.filter(
         event_id=registration.event_id, is_paid=True
     ).exists()
