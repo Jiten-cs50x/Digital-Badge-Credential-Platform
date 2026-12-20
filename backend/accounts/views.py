@@ -7,6 +7,7 @@ from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from .models import User, UserRoleChange
 from .serializers import (
@@ -19,6 +20,16 @@ from .verification import load_verification_token, send_verification_email
 from .permissions import IsPlatformAdmin
 
 
+class LoginView(TokenObtainPairView):
+    """Password login with a shared limit for credential-based sign-in."""
+
+    throttle_scope = "auth_login"
+
+
+class RefreshTokenView(TokenRefreshView):
+    throttle_scope = "auth_refresh"
+
+
 class CurrentUserView(RetrieveAPIView):
     serializer_class = UserSerializer
     permission_classes = [IsAuthenticated]
@@ -29,6 +40,7 @@ class CurrentUserView(RetrieveAPIView):
 
 class StudentRegistrationView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "student_registration"
 
     @extend_schema(
         request=StudentRegistrationSerializer,
@@ -62,6 +74,7 @@ class StudentRegistrationView(APIView):
 
 class VerifyEmailView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "email_verification"
 
     @extend_schema(
         request=inline_serializer(
@@ -109,6 +122,7 @@ class VerifyEmailView(APIView):
 
 class ResendVerificationEmailView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "verification_resend"
 
     @extend_schema(
         request=inline_serializer(
@@ -254,6 +268,7 @@ class RoleChangeAuditListView(ListAPIView):
 
 class PasswordResetRequestView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "password_reset"
 
     @extend_schema(
         request=inline_serializer(
@@ -301,6 +316,7 @@ class PasswordResetRequestView(APIView):
 
 class PasswordResetConfirmView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "password_reset_confirm"
 
     @extend_schema(
         request=inline_serializer(
@@ -381,6 +397,7 @@ class GoogleOAuthLoginView(APIView):
     """Verify a Google ID token and issue this platform's JWT pair."""
 
     permission_classes = [AllowAny]
+    throttle_scope = "auth_login"
 
     @extend_schema(
         request=inline_serializer(
