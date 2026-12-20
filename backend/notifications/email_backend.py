@@ -34,9 +34,10 @@ class ResendEmailBackend(BaseEmailBackend):
                 payload["bcc"] = message.bcc
             if message.reply_to:
                 payload["reply_to"] = message.reply_to
-            if message.alternatives:
+            alternatives = getattr(message, "alternatives", ())
+            if alternatives:
                 html_parts = [
-                    content for content, mimetype in message.alternatives
+                    content for content, mimetype in alternatives
                     if mimetype == "text/html"
                 ]
                 if html_parts:
