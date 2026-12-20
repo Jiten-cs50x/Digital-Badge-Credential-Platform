@@ -451,12 +451,6 @@ class TeamViewSet(viewsets.ModelViewSet):
                 status=TeamMembership.Status.ACCEPTED, invited_by=request.user,
                 responded_at=timezone.now(),
             )
-            if team.status == Team.Status.APPROVED:
-                Registration.objects.create(
-                    event=event, student=student, status=Registration.Status.APPROVED,
-                    reviewed_by=request.user, reviewed_at=timezone.now(),
-                    review_notes=f"Admin-added to team {team.name}. Reason: {reason}",
-                )
             TeamMembershipAddition.objects.create(
                 event=event, team=team, membership=membership,
                 added_by=request.user, reason=reason,
@@ -464,6 +458,23 @@ class TeamViewSet(viewsets.ModelViewSet):
             reconcile_team_payment_obligation(
                 team, actor=request.user, reason=f"Team member added: {reason}"
             )
+            if team.status == Team.Status.APPROVED:
+                payment_verified = verified_payment_exists_for_team(team)
+                Registration.objects.create(
+                    event=event,
+                    student=student,
+                    status=(
+                        Registration.Status.APPROVED
+                        if payment_verified else Registration.Status.PENDING
+                    ),
+                    reviewed_by=request.user if payment_verified else None,
+                    reviewed_at=timezone.now() if payment_verified else None,
+                    review_notes=(
+                        f"Admin-added to team {team.name}. Reason: {reason}"
+                        if payment_verified
+                        else f"Added to approved team {team.name}; awaiting payment verification. Reason: {reason}"
+                    ),
+                )
         return Response(TeamMembershipSerializer(membership).data, status=201)
 
     @action(detail=True, methods=["post"])
