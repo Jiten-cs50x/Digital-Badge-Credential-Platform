@@ -44,7 +44,11 @@ from .serializers import (
 
 
 def is_platform_admin(user):
-    return user.is_authenticated and user.role in [User.Role.SUPER_ADMIN, User.Role.ADMIN]
+    return (
+        user.is_authenticated
+        and user.is_active
+        and user.role in [User.Role.SUPER_ADMIN, User.Role.ADMIN]
+    )
 
 
 def event_registration_is_open(event, now=None):
