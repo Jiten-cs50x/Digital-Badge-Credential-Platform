@@ -85,6 +85,7 @@ def verified_payment_exists_for_team(team):
 
 
 class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = Registration.objects.none()
     """View registrations and manage review, attendance, substitution, and cancellation."""
 
     serializer_class = RegistrationSerializer
@@ -297,6 +298,8 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
 
 class TeamViewSet(viewsets.ModelViewSet):
     """Student team creation, invitations and admin team approval."""
+
+    queryset = Team.objects.none()
 
     serializer_class = TeamSerializer
     permission_classes = [IsAuthenticated]
