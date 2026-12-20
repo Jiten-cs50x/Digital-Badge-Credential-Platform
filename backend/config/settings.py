@@ -285,7 +285,9 @@ if not DEBUG and CORS_ALLOW_ALL_ORIGINS:
 # HTTPS/security headers. Set SECURE_PROXY_SSL_HEADER only when the hosting
 # reverse proxy reliably sets and sanitizes X-Forwarded-Proto.
 SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", default=not DEBUG)
-if env_bool("USE_X_FORWARDED_PROTO", default=False):
+# Render terminates TLS at its trusted proxy and forwards X-Forwarded-Proto.
+# Enable this by default in production; local development can override it.
+if env_bool("USE_X_FORWARDED_PROTO", default=not DEBUG):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 SESSION_COOKIE_SECURE = not DEBUG
