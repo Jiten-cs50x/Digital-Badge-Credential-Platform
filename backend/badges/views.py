@@ -836,6 +836,11 @@ class CredentialReplaceView(APIView):
             original.save(update_fields=[
                 "is_revoked", "revoked_at", "revoked_by", "revocation_reason"
             ])
+            original = Credential.objects.select_related(
+                "badge_award__student", "badge_award__event_badge__event",
+                "badge_award__event_badge__badge_template",
+            ).get(pk=original.pk)
+            queue_credential_revoked(original)
 
             replacement = issue_credential(
                 original.badge_award,
