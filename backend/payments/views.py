@@ -41,7 +41,7 @@ from .services import (
 
 
 def require_accounts_user(user):
-    if user.role != User.Role.ACCOUNTS:
+    if not user.is_active or user.role != User.Role.ACCOUNTS:
         raise PermissionDenied("Only Accounts staff can access payment verification.")
 
 
