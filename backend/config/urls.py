@@ -32,6 +32,7 @@ urlpatterns = [
     ),
 
     path("api/v1/auth/", include("accounts.urls")),
+    path("api/v1/", include("notifications.urls")),
     path("api/v1/", include("events.urls")),
     path("api/v1/", include("registrations.urls")),
     path("api/v1/", include("badges.urls")),
