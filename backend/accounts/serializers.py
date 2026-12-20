@@ -1,5 +1,5 @@
 from django.contrib.auth.password_validation import validate_password
-from rest_framework import serializers
+from rest_framework import serializers\nfrom rest_framework.exceptions import AuthenticationFailed\nfrom rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .models import User
 
@@ -33,5 +33,17 @@ class StudentRegistrationSerializer(serializers.ModelSerializer):
         return User.objects.create_user(
             **validated_data,
             role=User.Role.STUDENT,
-            is_active=False,
+            is_active=True,\n            is_email_verified=False,
         )
+
+
+
+class EmailVerifiedTokenObtainPairSerializer(TokenObtainPairSerializer):
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        if not self.user.is_email_verified:
+            raise AuthenticationFailed(
+                "Please verify your email address before logging in.",
+                code="email_not_verified",
+            )
+        return data
