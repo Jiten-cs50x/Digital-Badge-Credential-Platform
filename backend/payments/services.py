@@ -2,6 +2,7 @@ from pathlib import Path
 
 from django.core.files.base import ContentFile
 from django.db import transaction
+from django.utils import timezone
 
 from registrations.models import Registration, Team, TeamMembership
 
