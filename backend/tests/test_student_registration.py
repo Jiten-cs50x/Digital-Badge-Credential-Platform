@@ -1,5 +1,3 @@
-import re
-
 import pytest
 from django.core import mail
 from django.core import signing
@@ -14,7 +12,7 @@ pytestmark = pytest.mark.django_db
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
-def test_public_registration_creates_inactive_student_and_sends_verification_email(api_client):
+def test_public_registration_creates_unverified_student_and_sends_verification_email(api_client):
     response = api_client.post(
         reverse("student_register"),
         {
@@ -60,7 +58,7 @@ def test_unverified_student_cannot_obtain_jwt_tokens(api_client):
     user = User.objects.create_user(
         email="pending@example.com",
         password="StrongPassword!928",
-        is_active=False,
+        is_active=True,\n        is_email_verified=False,
     )
     response = api_client.post(
         reverse("token_obtain_pair"),
@@ -71,7 +69,7 @@ def test_unverified_student_cannot_obtain_jwt_tokens(api_client):
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
-def test_email_verification_activates_student_and_token_is_one_time(api_client):
+def test_email_verification_marks_student_verified_and_token_is_one_time(api_client):
     user = User.objects.create_user(
         email="verify@example.com",
         password="StrongPassword!928",
