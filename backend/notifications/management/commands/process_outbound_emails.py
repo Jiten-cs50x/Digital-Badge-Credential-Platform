@@ -13,14 +13,14 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--batch-size", type=int, default=50)
-        parser.add_argument("--max-attempts", type=int, default=5)
+        parser.add_argument("--max-attempts", type=int, default=None)
 
     def handle(self, *args, **options):
         batch_size = options["batch_size"]
         max_attempts = options["max_attempts"]
         if batch_size < 1 or batch_size > 500:
             raise CommandError("--batch-size must be between 1 and 500.")
-        if max_attempts < 1 or max_attempts > 20:
+        if max_attempts is not None and (max_attempts < 1 or max_attempts > 20):
             raise CommandError("--max-attempts must be between 1 and 20.")
 
         now = timezone.now()
@@ -51,7 +51,8 @@ class Command(BaseCommand):
 
                 email.attempts += 1
                 email.last_attempt_at = timezone.now()
-                email.max_attempts = max_attempts
+                if max_attempts is not None:
+                    email.max_attempts = max_attempts
                 try:
                     delivered = send_mail(
                         subject=email.subject,
@@ -64,7 +65,7 @@ class Command(BaseCommand):
                         raise RuntimeError("The email backend did not confirm delivery.")
                 except Exception as exc:
                     email.last_error = f"{type(exc).__name__}: {exc}"[:4000]
-                    if email.attempts >= max_attempts:
+                    if email.attempts >= email.max_attempts:
                         email.status = OutboundEmail.Status.FAILED
                         failed += 1
                     else:
