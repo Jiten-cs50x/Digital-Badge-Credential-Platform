@@ -9,6 +9,7 @@ from .views import (
     TeamCredentialIssueView,
     ManualCredentialIssueView,
     CredentialRevokeView,
+    CredentialReplaceView,
     CertificateTemplateListCreateView,
     CertificateTemplateDetailView,
     CertificateTemplatePreviewView,
@@ -63,6 +64,11 @@ urlpatterns = [
         "badge-awards/<uuid:award_id>/issue-credential/",
         CredentialIssueView.as_view(),
         name="badge-award-issue-credential",
+    ),
+    path(
+        "credentials/<uuid:credential_id>/replace/",
+        CredentialReplaceView.as_view(),
+        name="credential-replace",
     ),
     path(
         "credentials/<uuid:credential_id>/revoke/",
