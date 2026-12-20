@@ -105,7 +105,7 @@ class BadgeDatabaseModelTests(TestCase):
 
         self.assertEqual(template.event_badges.count(), 2)
 
-    def test_award_can_have_only_one_credential(self):
+    def test_award_can_have_only_one_active_credential_but_keeps_replacement_history(self):
         event_badge = EventBadge.objects.create(
             event=self.event,
             badge_template=self.create_template("Excellence"),
@@ -117,17 +117,30 @@ class BadgeDatabaseModelTests(TestCase):
             reviewed_by=self.admin,
             reviewed_at=timezone.now(),
         )
-        Credential.objects.create(
+        original = Credential.objects.create(
             badge_award=award,
             snapshot={"student_name": "Badge Student"},
         )
+        original.is_revoked = True
+        original.revoked_at = timezone.now()
+        original.revocation_reason = "Replaced."
+        original.save(update_fields=["is_revoked", "revoked_at", "revocation_reason"])
+        replacement = Credential.objects.create(
+            badge_award=award,
+            replaces=original,
+            replacement_reason="Corrected student name.",
+            issuance_method=Credential.IssuanceMethod.REISSUE,
+            snapshot={"student_name": "Corrected Student"},
+        )
+        self.assertEqual(award.credentials.count(), 2)
+        self.assertEqual(original.replacement, replacement)
 
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 Credential.objects.create(
                     badge_award=award,
                     public_id=uuid4(),
-                    snapshot={"student_name": "Badge Student"},
+                    snapshot={"student_name": "Another active credential"},
                 )
 
     def test_public_credential_identifier_must_be_unique(self):
