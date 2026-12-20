@@ -143,6 +143,7 @@ class BadgeAwardListCreateView(APIView):
                     event_badge=event_badge,
                     student=student,
                     eligibility_reason=serializer.validated_data["eligibility_reason"],
+                    category=serializer.validated_data["category"],
                     source=BadgeAward.Source.MANUAL,
                 )
         except IntegrityError:
@@ -445,7 +446,7 @@ class CredentialIssueView(APIView):
                 })
 
             issued_at = timezone.now()
-            credential = issue_credential(award, issued_at)
+            credential = issue_credential(award, issued_at, issued_by=request.user)
 
         return Response(
             CredentialSerializer(credential).data,
