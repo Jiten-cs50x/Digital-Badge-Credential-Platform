@@ -201,6 +201,25 @@ class ManualBadgeAwardCreateSerializer(serializers.Serializer):
     )
 
 
+class ManualCredentialIssueSerializer(serializers.Serializer):
+    student_id = serializers.PrimaryKeyRelatedField(
+        source="student",
+        queryset=User.objects.filter(role=User.Role.STUDENT),
+    )
+    category = serializers.ChoiceField(
+        choices=BadgeAward.Category.choices,
+        required=False,
+        default=BadgeAward.Category.PARTICIPATION,
+    )
+    reason = serializers.CharField(
+        max_length=1000,
+        required=False,
+        allow_blank=True,
+        default="",
+        trim_whitespace=True,
+    )
+
+
 class BadgeAwardSerializer(serializers.ModelSerializer):
     student_email = serializers.EmailField(source="student.email", read_only=True)
     event_title = serializers.CharField(
