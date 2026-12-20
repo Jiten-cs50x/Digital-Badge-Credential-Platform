@@ -193,6 +193,7 @@ def test_resend_backend_posts_email_over_https(monkeypatch, settings):
     settings.DEFAULT_FROM_EMAIL = "Digital Badges <no-reply@example.com>"
     response = MagicMock()
     response.status = 200
+    response.__enter__.return_value = response
 
     with patch("notifications.email_backend.urlopen", return_value=response) as send:
         count = ResendEmailBackend().send_messages([
