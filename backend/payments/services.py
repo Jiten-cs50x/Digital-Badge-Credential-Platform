@@ -5,7 +5,7 @@ from django.db import transaction
 
 from registrations.models import Registration, Team, TeamMembership
 
-from .models import EventPaymentConfig, Payment, PaymentAuditLog
+from .models import EventPaymentConfig, Payment, PaymentAuditLog, PaymentSubmission
 
 
 class PaymentObligationError(ValueError):
@@ -139,7 +139,7 @@ class PaymentSubmissionError(ValueError):
 @transaction.atomic
 def submit_payment_evidence(payment, *, actor, utr, amount_paid, transaction_date, payer_name, receipt):
     """Record a student/team-leader payment attempt without treating it as verified."""
-    locked = Payment.objects.select_for_update().select_related(
+    locked = Payment.objects.select_for_update(of=("self",)).select_related(
         "registration__student", "team__leader"
     ).get(pk=payment.pk)
     if locked.status not in [Payment.Status.PENDING, Payment.Status.REJECTED]:
