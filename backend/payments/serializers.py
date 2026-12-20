@@ -108,7 +108,7 @@ class PaymentReviewSerializer(serializers.Serializer):
 
 
 class AccountsPaymentQueueSerializer(serializers.ModelSerializer):
-    payment_id = serializers.UUIDField(source="payment_id", read_only=True)
+    payment_id = serializers.UUIDField(read_only=True)
     event_title = serializers.SerializerMethodField()
     owner_type = serializers.SerializerMethodField()
     owner_label = serializers.SerializerMethodField()
