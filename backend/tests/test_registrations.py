@@ -51,7 +51,7 @@ def test_student_only_sees_own_registrations(
     api_client.force_authenticate(user=student)
     response = api_client.get(reverse("registration-list"))
     assert response.status_code == status.HTTP_200_OK
-    ids = {item["id"] for item in response.data}
+    ids = {item["id"] for item in response.data["results"]}
     assert str(own.pk) in ids
     assert len(ids) == 1
 
@@ -64,4 +64,4 @@ def test_me_endpoint_returns_only_current_student(
     api_client.force_authenticate(user=student)
     response = api_client.get(reverse("registration-me"))
     assert response.status_code == status.HTTP_200_OK
-    assert [item["id"] for item in response.data] == [str(own.pk)]
+    assert [item["id"] for item in response.data["results"]] == [str(own.pk)]
