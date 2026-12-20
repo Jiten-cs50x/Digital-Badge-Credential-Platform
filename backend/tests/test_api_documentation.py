@@ -77,6 +77,10 @@ def test_payment_and_badge_award_lists_document_paginated_response_envelopes():
         assert {"page", "page_size"}.issubset(parameter_names)
 
         schema = operation["responses"]["200"]["content"]["application/json"]["schema"]
+        if "$ref" in schema:
+            component_name = schema["$ref"].rsplit("/", 1)[-1]
+            schema = response.data["components"]["schemas"][component_name]
+
         assert schema["type"] == "object"
         assert {"count", "next", "previous", "results"}.issubset(
             schema["properties"]
