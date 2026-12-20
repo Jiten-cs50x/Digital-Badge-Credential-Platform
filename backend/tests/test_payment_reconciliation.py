@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -107,7 +108,7 @@ def reconciliation_setup(db):
 def add_verified_submission(payment, student, accounts):
     submission = PaymentSubmission.objects.create(
         payment=payment,
-        utr=f"RECONCILE{payment.pk.hex[:12]}",
+        utr=f"RECONCILE{uuid4().hex}",
         amount_paid=payment.amount_due,
         transaction_date=timezone.localdate(),
         payer_name="College Participant",
