@@ -64,7 +64,7 @@ class CertificateTemplateSerializer(serializers.ModelSerializer):
         if not isinstance(value, dict):
             raise serializers.ValidationError("Field positions must be a JSON object.")
         allowed_fields = {
-            "student_name", "event_title", "badge_name", "issued_at", "credential_id", "qr_code",
+            "student_name", "event_title", "badge_name", "award_category", "issued_at", "credential_id", "qr_code",
         }
         for field_name, config in value.items():
             if field_name not in allowed_fields:
