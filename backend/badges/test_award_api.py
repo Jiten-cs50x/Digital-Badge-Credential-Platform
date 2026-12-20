@@ -1444,3 +1444,92 @@ def test_student_cannot_issue_team_credentials(
     assert response.status_code == status.HTTP_403_FORBIDDEN
     assert not BadgeAward.objects.exists()
     assert not Credential.objects.exists()
+
+
+
+def credential_replace_url(credential):
+    return reverse("credential-replace", kwargs={"credential_id": credential.pk})
+
+
+def test_admin_can_replace_credential_and_preserves_original_verification(api_client, admin, student, event):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(event_badge=event_badge, student=student, status=BadgeAward.Status.APPROVED, category=BadgeAward.Category.WINNER)
+    original = Credential.objects.create(badge_award=award, snapshot={"student_name": "Old Student Name"})
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(credential_replace_url(original), {"reason": "Corrected the recipient name."}, format="json")
+
+    assert response.status_code == status.HTTP_201_CREATED
+    original.refresh_from_db()
+    replacement = Credential.objects.get(replaces=original)
+    assert original.is_revoked is True
+    assert original.revoked_by == admin
+    assert original.revocation_reason == "Replaced: Corrected the recipient name."
+    assert replacement.public_id != original.public_id
+    assert replacement.badge_award == award
+    assert replacement.issued_by == admin
+    assert replacement.issuance_method == Credential.IssuanceMethod.REISSUE
+    assert replacement.replacement_reason == "Corrected the recipient name."
+    assert response.data["original"]["public_id"] == str(original.public_id)
+    assert response.data["replacement"]["public_id"] == str(replacement.public_id)
+
+    old_verification = api_client.get(reverse("public-credential-verification", kwargs={"public_id": original.public_id}))
+    new_verification = api_client.get(reverse("public-credential-verification", kwargs={"public_id": replacement.public_id}))
+    assert old_verification.status_code == status.HTTP_200_OK
+    assert old_verification.data["is_valid"] is False
+    assert old_verification.data["replacement_public_id"] == str(replacement.public_id)
+    assert new_verification.status_code == status.HTTP_200_OK
+    assert new_verification.data["is_valid"] is True
+    assert new_verification.data["replaces_public_id"] == str(original.public_id)
+
+
+def test_credential_cannot_be_replaced_twice(api_client, admin, student, event):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(event_badge=event_badge, student=student, status=BadgeAward.Status.APPROVED)
+    original = Credential.objects.create(badge_award=award)
+    original.is_revoked = True
+    original.revoked_at = timezone.now()
+    original.revoked_by = admin
+    original.revocation_reason = "Previously replaced."
+    original.save(update_fields=["is_revoked", "revoked_at", "revoked_by", "revocation_reason"])
+    Credential.objects.create(badge_award=award, replaces=original, issuance_method=Credential.IssuanceMethod.REISSUE, replacement_reason="First replacement.")
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(credential_replace_url(original), {"reason": "Second replacement attempt."}, format="json")
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert Credential.objects.filter(badge_award=award).count() == 2
+
+
+def test_student_cannot_replace_credential(api_client, student, admin, event):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(event_badge=event_badge, student=student, status=BadgeAward.Status.APPROVED)
+    credential = Credential.objects.create(badge_award=award)
+    api_client.force_authenticate(user=student)
+
+    response = api_client.post(credential_replace_url(credential), {"reason": "Unauthorized replacement."}, format="json")
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    credential.refresh_from_db()
+    assert credential.is_revoked is False
+    assert Credential.objects.filter(badge_award=award).count() == 1
+
+
+def test_credential_replacement_requires_nonblank_reason(api_client, admin, student, event):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(event_badge=event_badge, student=student, status=BadgeAward.Status.APPROVED)
+    credential = Credential.objects.create(badge_award=award)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(credential_replace_url(credential), {"reason": "   "}, format="json")
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    credential.refresh_from_db()
+    assert credential.is_revoked is False
+    assert Credential.objects.filter(badge_award=award).count() == 1
+
+
+def test_unknown_credential_cannot_be_replaced(api_client, admin):
+    api_client.force_authenticate(user=admin)
+    response = api_client.post(reverse("credential-replace", kwargs={"credential_id": uuid4()}), {"reason": "Unknown credential."}, format="json")
+    assert response.status_code == status.HTTP_404_NOT_FOUND
