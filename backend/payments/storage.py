@@ -8,6 +8,14 @@ if settings.USE_OBJECT_STORAGE:
     class PrivatePaymentStorage(S3Storage):
         """Private R2 bucket storage; receipt access is mediated by the API."""
 
+        def __init__(self, *args, **kwargs):
+            kwargs.setdefault("bucket_name", settings.AWS_PRIVATE_STORAGE_BUCKET_NAME)
+            kwargs.setdefault("location", "payment-receipts")
+            kwargs.setdefault("default_acl", None)
+            kwargs.setdefault("querystring_auth", True)
+            kwargs.setdefault("file_overwrite", False)
+            super().__init__(*args, **kwargs)
+
         def url(self, name):
             raise ValueError("Private payment files do not have public URLs.")
 
