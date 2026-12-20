@@ -3,12 +3,18 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.urls import reverse
 from django.http import HttpResponse
-from rest_framework import generics, permissions, status
+from rest_framework import generics, permissions, status, serializers
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiTypes
+from drf_spectacular.utils import (
+    extend_schema,
+    OpenApiResponse,
+    OpenApiTypes,
+    OpenApiParameter,
+    inline_serializer,
+)
 
 from events.models import Event
 from registrations.models import Attendance, Registration, Team, TeamMembership
@@ -118,6 +124,21 @@ class BadgeAwardListCreateView(generics.GenericAPIView):
             pk=event_badge_id,
         )
 
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("page", OpenApiTypes.INT, OpenApiParameter.QUERY),
+            OpenApiParameter("page_size", OpenApiTypes.INT, OpenApiParameter.QUERY),
+        ],
+        responses=inline_serializer(
+            name="BadgeAwardPaginatedResponse",
+            fields={
+                "count": serializers.IntegerField(),
+                "next": serializers.URLField(allow_null=True),
+                "previous": serializers.URLField(allow_null=True),
+                "results": BadgeAwardSerializer(many=True),
+            },
+        ),
+    )
     def get(self, request, event_slug, event_badge_id):
         event_badge = self.get_event_badge(event_slug, event_badge_id)
         awards = BadgeAward.objects.filter(
