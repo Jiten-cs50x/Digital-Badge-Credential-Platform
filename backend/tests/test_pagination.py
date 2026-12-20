@@ -109,3 +109,124 @@ class CollectionPaginationTests(APITestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data["results"]), 24)
+
+    def test_event_filters_combine_status_search_and_start_date(self):
+        matching = Event.objects.create(
+            title="Advanced Robotics",
+            description="Robotics workshop",
+            venue="Innovation Hall",
+            starts_at=self.event.starts_at + timedelta(days=1),
+            ends_at=self.event.ends_at + timedelta(days=1),
+            registration_opens_at=self.event.registration_opens_at,
+            registration_closes_at=self.event.registration_closes_at,
+            status=Event.Status.PUBLISHED,
+            created_by=self.admin,
+        )
+        Event.objects.create(
+            title="Advanced Robotics Draft",
+            description="Draft event",
+            venue="Innovation Hall",
+            starts_at=matching.starts_at,
+            ends_at=matching.ends_at,
+            registration_opens_at=self.event.registration_opens_at,
+            registration_closes_at=self.event.registration_closes_at,
+            status=Event.Status.DRAFT,
+            created_by=self.admin,
+        )
+
+        response = self.client.get(
+            reverse("event-list"),
+            {
+                "status": Event.Status.PUBLISHED,
+                "search": "Robotics",
+                "starts_after": self.event.starts_at.isoformat(),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["id"], str(matching.pk))
+
+    def test_event_filter_rejects_invalid_status(self):
+        response = self.client.get(reverse("event-list"), {"status": "UNKNOWN"})
+        self.assertEqual(response.status_code, 400)
+
+    def test_registration_filters_by_status_event_and_submission_date(self):
+        second_student = User.objects.create_user(
+            email="pagination-filter-user@example.com",
+            password="testpass123",
+            role=User.Role.STUDENT,
+        )
+        matching = Registration.objects.create(
+            event=self.event,
+            student=second_student,
+            status=Registration.Status.APPROVED,
+        )
+        Registration.objects.create(
+            event=self.event,
+            student=self.student,
+            status=Registration.Status.PENDING,
+        )
+
+        self.client.force_authenticate(self.admin)
+        response = self.client.get(
+            reverse("registration-list"),
+            {
+                "status": Registration.Status.APPROVED,
+                "event": self.event.slug,
+                "submitted_after": (matching.submitted_at - timedelta(minutes=1)).isoformat(),
+                "page_size": 10,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["id"], str(matching.pk))
+
+    def test_student_registration_filters_never_expose_other_students(self):
+        other_registration = Registration.objects.create(
+            event=self.event,
+            student=self.admin,
+            status=Registration.Status.APPROVED,
+        )
+        own_registration = Registration.objects.create(
+            event=self.event,
+            student=self.student,
+            status=Registration.Status.APPROVED,
+        )
+
+        self.client.force_authenticate(self.student)
+        response = self.client.get(
+            reverse("registration-list"),
+            {"status": Registration.Status.APPROVED, "event": self.event.slug},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["id"], str(own_registration.pk))
+        self.assertNotEqual(response.data["results"][0]["id"], str(other_registration.pk))
+
+    def test_registration_me_action_is_paginated(self):
+        for index in range(3):
+            student = User.objects.create_user(
+                email=f"pagination-me-{index}@example.com",
+                password="testpass123",
+                role=User.Role.STUDENT,
+            )
+            Registration.objects.create(
+                event=self.event,
+                student=student,
+                status=Registration.Status.PENDING,
+            )
+        Registration.objects.create(
+            event=self.event,
+            student=self.student,
+            status=Registration.Status.PENDING,
+        )
+
+        self.client.force_authenticate(self.student)
+        response = self.client.get(reverse("registration-me"), {"page_size": 1})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(len(response.data["results"]), 1)
