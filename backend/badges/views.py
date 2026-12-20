@@ -107,8 +107,9 @@ class EventBadgeDetailView(generics.RetrieveUpdateAPIView):
         ).select_related("event", "badge_template")
 
 
-class BadgeAwardListCreateView(APIView):
+class BadgeAwardListCreateView(generics.GenericAPIView):
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+    serializer_class = BadgeAwardSerializer
 
     def get_event_badge(self, event_slug, event_badge_id):
         return get_object_or_404(
@@ -123,7 +124,26 @@ class BadgeAwardListCreateView(APIView):
         awards = BadgeAward.objects.filter(
             event_badge=event_badge
         ).select_related("student", "event_badge__event", "event_badge__badge_template")
-        return Response(BadgeAwardSerializer(awards, many=True).data)
+
+        award_status = request.query_params.get("status")
+        if award_status:
+            if award_status not in BadgeAward.Status.values:
+                raise ValidationError({"status": "Invalid badge award status."})
+            awards = awards.filter(status=award_status)
+
+        category = request.query_params.get("category")
+        if category:
+            if category not in BadgeAward.Category.values:
+                raise ValidationError({"category": "Invalid badge award category."})
+            awards = awards.filter(category=category)
+
+        student_email = request.query_params.get("student")
+        if student_email:
+            awards = awards.filter(student__email__icontains=student_email)
+
+        page = self.paginate_queryset(awards)
+        serializer = self.get_serializer(page, many=True)
+        return self.get_paginated_response(serializer.data)
 
     @extend_schema(request=ManualBadgeAwardCreateSerializer, responses={201: BadgeAwardSerializer})
     def post(self, request, event_slug, event_badge_id):
