@@ -38,6 +38,7 @@ class User(AbstractUser):
     class Role(models.TextChoices):
         SUPER_ADMIN = "SUPER_ADMIN", "Super Admin"
         ADMIN = "ADMIN", "Admin"
+        ACCOUNTS = "ACCOUNTS", "Accounts"
         STUDENT = "STUDENT", "Student"
 
     username = None
