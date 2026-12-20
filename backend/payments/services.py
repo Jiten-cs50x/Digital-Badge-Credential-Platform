@@ -85,7 +85,7 @@ def create_individual_payment_obligation(registration, *, actor):
         actor=actor,
         registration=locked_registration,
         amount=config.fee_amount,
-        metadata={"owner_type": "REGISTRATION"},
+        metadata={"owner_type": "REGISTRATION", "fee_amount_snapshot": str(config.fee_amount)},
     )
     return payment
 
@@ -128,6 +128,7 @@ def create_team_payment_obligation(team, *, actor):
             "owner_type": "TEAM",
             "team_pricing_mode": config.team_pricing_mode,
             "accepted_member_count": accepted_count,
+            "fee_amount_snapshot": str(config.fee_amount),
         },
     )
     return payment
