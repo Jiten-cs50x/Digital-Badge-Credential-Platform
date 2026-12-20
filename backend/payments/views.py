@@ -10,6 +10,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiTypes
 
 from accounts.models import User
 from registrations.models import TeamMembership
@@ -37,6 +38,7 @@ def require_accounts_user(user):
 class MyPaymentsView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=MyPaymentSerializer(many=True))
     def get(self, request):
         if request.user.role != User.Role.STUDENT:
             raise PermissionDenied("Only students can view student payment obligations.")
@@ -56,6 +58,7 @@ class PaymentSubmissionCreateView(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
 
+    @extend_schema(request=PaymentSubmissionCreateSerializer, responses={201: OpenApiResponse(description="Payment evidence submission created.")})
     def post(self, request, payment_id):
         if request.user.role != User.Role.STUDENT:
             raise PermissionDenied("Only students can submit payment evidence.")
@@ -97,6 +100,7 @@ class AccountsPaymentQueueView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=AccountsPaymentQueueSerializer(many=True))
     def get(self, request):
         require_accounts_user(request.user)
         submissions = PaymentSubmission.objects.filter(
@@ -116,6 +120,7 @@ class PaymentSubmissionReviewView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(request=PaymentReviewSerializer, responses=OpenApiResponse(description="Reviewed payment submission details."))
     def post(self, request, submission_id):
         require_accounts_user(request.user)
         serializer = PaymentReviewSerializer(data=request.data)
@@ -145,6 +150,7 @@ class PaymentReceiptView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses={(200, "application/octet-stream"): OpenApiTypes.BINARY})
     def get(self, request, submission_id):
         require_accounts_user(request.user)
         submission = get_object_or_404(
