@@ -1,0 +1,1 @@
+from django.contrib import admin\n\nfrom .models import EventPaymentConfig, Payment, PaymentAuditLog, PaymentSubmission\n\n\nadmin.site.register(EventPaymentConfig)\nadmin.site.register(Payment)\nadmin.site.register(PaymentSubmission)\nadmin.site.register(PaymentAuditLog)\n
