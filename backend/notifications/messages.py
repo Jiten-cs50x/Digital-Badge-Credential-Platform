@@ -45,7 +45,7 @@ def queue_team_status(team):
                 f"Your team {team.name} for {team.event.title} is now {label}.\n"
                 f"Review notes: {team.review_notes or 'No additional notes.'}"
             ),
-            dedupe_key=f"team-status:{team.pk}:{team.status}:{team.reviewed_at}",
+            dedupe_key=f"team-status:{team.pk}:{membership.student_id}:{team.status}:{team.reviewed_at}",
         ))
     return queued
 
@@ -75,7 +75,7 @@ def queue_payment_review(submission):
                 f"Amount: {payment.amount_due} {payment.currency}\n\n"
                 "Sign in to your account to view the payment status."
             ),
-            dedupe_key=f"payment-review:{submission.pk}:{submission.status}:{submission.reviewed_at}",
+            dedupe_key=f"payment-review:{submission.pk}:{user.pk}:{submission.status}:{submission.reviewed_at}",
         ))
     return queued
 
