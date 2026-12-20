@@ -189,10 +189,13 @@ class PaymentReviewError(ValueError):
 @transaction.atomic
 def review_payment_submission(submission, *, actor, decision, review_notes=""):
     """Atomically review one pending submission and update its payment obligation."""
-    locked_submission = PaymentSubmission.objects.select_for_update().select_related(
-        "payment"
-    ).get(pk=submission.pk)
-    payment = Payment.objects.select_for_update().get(pk=locked_submission.payment_id)
+    payment_id = PaymentSubmission.objects.only("payment_id").get(
+        pk=submission.pk
+    ).payment_id
+    payment = Payment.objects.select_for_update().get(pk=payment_id)
+    locked_submission = PaymentSubmission.objects.select_for_update().get(
+        pk=submission.pk, payment_id=payment_id
+    )
 
     if locked_submission.status != PaymentSubmission.Status.PENDING:
         raise PaymentReviewError("Only pending payment submissions can be reviewed.")
