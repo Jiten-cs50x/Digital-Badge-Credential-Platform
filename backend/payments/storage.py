@@ -10,5 +10,9 @@ class PrivatePaymentStorage(FileSystemStorage):
         kwargs.setdefault("base_url", None)
         super().__init__(*args, **kwargs)
 
+    def url(self, name):
+        """Never expose payment evidence through a public storage URL."""
+        raise ValueError("Private payment files do not have public URLs.")
+
 
 private_payment_storage = PrivatePaymentStorage()
