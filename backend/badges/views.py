@@ -170,7 +170,7 @@ class BadgeAwardListCreateView(APIView):
 class AttendanceAwardGenerationView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
-    @extend_schema(responses=OpenApiResponse(description="Award generation counts and created badge awards."))
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request, event_slug, event_badge_id):
         with transaction.atomic():
             event_badge = get_object_or_404(
@@ -513,7 +513,7 @@ class CredentialIssueView(APIView):
 
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
-    @extend_schema(responses={200: CredentialSerializer, 201: CredentialSerializer})
+    @extend_schema(request=None, responses={200: CredentialSerializer, 201: CredentialSerializer})
     def post(self, request, award_id):
         with transaction.atomic():
             award = get_object_or_404(
