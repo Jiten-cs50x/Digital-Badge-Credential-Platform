@@ -118,7 +118,6 @@ class BadgeAwardListCreateView(generics.GenericAPIView):
             pk=event_badge_id,
         )
 
-    @extend_schema(responses=BadgeAwardSerializer(many=True))
     def get(self, request, event_slug, event_badge_id):
         event_badge = self.get_event_badge(event_slug, event_badge_id)
         awards = BadgeAward.objects.filter(
