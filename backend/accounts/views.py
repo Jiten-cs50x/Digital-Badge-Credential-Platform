@@ -209,6 +209,18 @@ class AssignUserRoleView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+            if new_role in (User.Role.ADMIN, User.Role.ACCOUNTS):
+                if not target.is_active or not target.is_email_verified:
+                    return Response(
+                        {
+                            "detail": (
+                                "Only active users with verified email addresses "
+                                "can receive privileged roles."
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
             if (
                 target.role == User.Role.SUPER_ADMIN
                 and new_role != User.Role.SUPER_ADMIN
