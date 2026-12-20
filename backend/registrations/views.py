@@ -8,7 +8,7 @@ from rest_framework.response import Response
 
 from accounts.models import User
 from events.models import Event
-from payments.services import create_team_payment_obligation
+from payments.models import EventPaymentConfig, Payment\nfrom payments.services import create_team_payment_obligation
 from .models import (
     Attendance,
     ParticipantSubstitution,
@@ -44,6 +44,30 @@ def event_registration_is_open(event, now=None):
         event.status == Event.Status.PUBLISHED
         and event.registration_opens_at <= now <= event.registration_closes_at
     )
+
+
+def verified_payment_exists_for_registration(registration):
+    """Free events need no payment; paid events require a verified obligation."""
+    is_paid = EventPaymentConfig.objects.filter(
+        event_id=registration.event_id, is_paid=True
+    ).exists()
+    if not is_paid:
+        return True
+    return Payment.objects.filter(
+        registration=registration, status=Payment.Status.VERIFIED
+    ).exists()
+
+
+def verified_payment_exists_for_team(team):
+    """Free events need no payment; paid teams require a verified team payment."""
+    is_paid = EventPaymentConfig.objects.filter(
+        event_id=team.event_id, is_paid=True
+    ).exists()
+    if not is_paid:
+        return True
+    return Payment.objects.filter(
+        team=team, status=Payment.Status.VERIFIED
+    ).exists()
 
 
 class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
@@ -139,6 +163,10 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
                 return Response({"detail": "Only pending registrations can be reviewed."}, status=400)
             new_status = serializer.validated_data["status"]
             if new_status == Registration.Status.APPROVED:
+                if not verified_payment_exists_for_registration(registration):
+                    return Response({
+                        "detail": "Payment must be verified by Accounts before this registration can be approved."
+                    }, status=409)
                 count = Registration.objects.filter(event=event, status=Registration.Status.APPROVED).count()
                 if event.capacity is not None and count >= event.capacity:
                     return Response({"detail": "Cannot approve this registration: event capacity has already been reached."}, status=409)
@@ -162,6 +190,10 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
             registration = get_object_or_404(Registration.objects.select_for_update(), pk=pk)
             if registration.status != Registration.Status.WAITLISTED:
                 return Response({"detail": "Only waitlisted registrations can be admitted."}, status=400)
+            if not verified_payment_exists_for_registration(registration):
+                return Response({
+                    "detail": "Payment must be verified by Accounts before this registration can be admitted."
+                }, status=409)
             count = Registration.objects.filter(event=event, status=Registration.Status.APPROVED).count()
             if event.capacity is not None and count >= event.capacity:
                 return Response({"detail": "Cannot admit this student: event capacity has been reached."}, status=409)
@@ -480,6 +512,10 @@ class TeamViewSet(viewsets.ModelViewSet):
                 .select_related("student")
             )
             if new_status == Team.Status.APPROVED:
+                if not verified_payment_exists_for_team(team):
+                    return Response({
+                        "detail": "Team payment must be verified by Accounts before the team can be approved."
+                    }, status=409)
                 if not event.team_registration_enabled:
                     return Response({"detail": "Team registration is disabled for this event."}, status=400)
                 if len(accepted_members) < event.min_team_size or len(accepted_members) > event.max_team_size:
