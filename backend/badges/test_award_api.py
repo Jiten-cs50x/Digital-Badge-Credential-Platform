@@ -1074,3 +1074,163 @@ def test_revoking_unknown_credential_returns_404(api_client, admin):
     )
 
     assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+def bulk_credential_issue_url():
+    return reverse("badge-award-bulk-issue-credentials")
+
+
+def test_admin_can_bulk_issue_credentials_for_approved_awards(
+    api_client, admin, student, another_student, event
+):
+    event_badge = make_event_badge(event, admin)
+    awards = [
+        BadgeAward.objects.create(
+            event_badge=event_badge,
+            student=recipient,
+            status=BadgeAward.Status.APPROVED,
+        )
+        for recipient in (student, another_student)
+    ]
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        bulk_credential_issue_url(),
+        {"award_ids": [str(award.pk) for award in awards]},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data["requested_count"] == 2
+    assert response.data["created_count"] == 2
+    assert response.data["already_issued_count"] == 0
+    assert Credential.objects.filter(badge_award__in=awards).count() == 2
+    assert all(
+        credential.issued_by == admin
+        and credential.issuance_method == Credential.IssuanceMethod.AWARD
+        for credential in Credential.objects.filter(badge_award__in=awards)
+    )
+
+
+def test_bulk_credential_issuance_is_idempotent(
+    api_client, admin, student, another_student, event
+):
+    event_badge = make_event_badge(event, admin)
+    awards = [
+        BadgeAward.objects.create(
+            event_badge=event_badge,
+            student=recipient,
+            status=BadgeAward.Status.APPROVED,
+        )
+        for recipient in (student, another_student)
+    ]
+    existing = Credential.objects.create(badge_award=awards[0])
+    api_client.force_authenticate(user=admin)
+    payload = {"award_ids": [str(award.pk) for award in awards]}
+
+    first = api_client.post(bulk_credential_issue_url(), payload, format="json")
+    second = api_client.post(bulk_credential_issue_url(), payload, format="json")
+
+    assert first.status_code == status.HTTP_200_OK
+    assert first.data["created_count"] == 1
+    assert first.data["already_issued_count"] == 1
+    assert first.data["credentials"][0]["id"] == str(existing.pk)
+    assert second.status_code == status.HTTP_200_OK
+    assert second.data["created_count"] == 0
+    assert second.data["already_issued_count"] == 2
+    assert Credential.objects.filter(badge_award__in=awards).count() == 2
+
+
+def test_bulk_credential_issuance_is_atomic_for_ineligible_award(
+    api_client, admin, student, another_student, event
+):
+    event_badge = make_event_badge(event, admin)
+    approved = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    pending = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=another_student,
+        status=BadgeAward.Status.PENDING,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        bulk_credential_issue_url(),
+        {"award_ids": [str(approved.pk), str(pending.pk)]},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert Credential.objects.count() == 0
+
+
+def test_bulk_credential_issuance_rejects_unknown_award_id_without_changes(
+    api_client, admin, student, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        bulk_credential_issue_url(),
+        {"award_ids": [str(award.pk), str(uuid4())]},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert Credential.objects.count() == 0
+
+
+def test_bulk_credential_issuance_rejects_duplicate_and_empty_ids(
+    api_client, admin, student, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    api_client.force_authenticate(user=admin)
+
+    duplicate = api_client.post(
+        bulk_credential_issue_url(),
+        {"award_ids": [str(award.pk), str(award.pk)]},
+        format="json",
+    )
+    empty = api_client.post(
+        bulk_credential_issue_url(),
+        {"award_ids": []},
+        format="json",
+    )
+
+    assert duplicate.status_code == status.HTTP_400_BAD_REQUEST
+    assert empty.status_code == status.HTTP_400_BAD_REQUEST
+    assert Credential.objects.count() == 0
+
+
+def test_student_cannot_bulk_issue_credentials(
+    api_client, student, another_student, admin, event
+):
+    event_badge = make_event_badge(event, admin)
+    award = BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=another_student,
+        status=BadgeAward.Status.APPROVED,
+    )
+    api_client.force_authenticate(user=student)
+
+    response = api_client.post(
+        bulk_credential_issue_url(),
+        {"award_ids": [str(award.pk)]},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert Credential.objects.count() == 0
