@@ -458,6 +458,9 @@ class TeamViewSet(viewsets.ModelViewSet):
             team.status = Team.Status.PENDING
             team.submitted_at = timezone.now()
             team.save(update_fields=["status", "submitted_at", "updated_at"])
+            from payments.services import create_team_payment_obligation
+
+            create_team_payment_obligation(team, actor=request.user)
         return Response(TeamSerializer(team).data)
 
     @action(detail=True, methods=["post"])
