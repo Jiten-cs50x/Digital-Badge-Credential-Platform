@@ -281,6 +281,21 @@ class BulkBadgeAwardReviewSerializer(BadgeAwardReviewSerializer):
         return value
 
 
+class TeamCredentialIssueSerializer(serializers.Serializer):
+    category = serializers.ChoiceField(
+        choices=BadgeAward.Category.choices,
+        required=False,
+        default=BadgeAward.Category.PARTICIPATION,
+    )
+    reason = serializers.CharField(
+        max_length=1000,
+        required=False,
+        allow_blank=True,
+        default="",
+        trim_whitespace=True,
+    )
+
+
 class BulkCredentialIssueSerializer(serializers.Serializer):
     award_ids = serializers.ListField(
         child=serializers.UUIDField(),
