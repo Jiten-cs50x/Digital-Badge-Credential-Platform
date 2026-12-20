@@ -131,7 +131,8 @@ AUTH_USER_MODEL = "accounts.User"
 
 from datetime import timedelta
 
-SIMPLE_JWT = {\n    "TOKEN_OBTAIN_SERIALIZER": "accounts.serializers.EmailVerifiedTokenObtainPairSerializer",
+SIMPLE_JWT = {
+    "TOKEN_OBTAIN_SERIALIZER": "accounts.serializers.EmailVerifiedTokenObtainPairSerializer",
     # Short-lived access tokens limit the impact of token disclosure.
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
