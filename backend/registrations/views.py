@@ -340,12 +340,32 @@ class TeamViewSet(viewsets.ModelViewSet):
         queryset = Team.objects.select_related("event", "leader", "reviewed_by").prefetch_related(
             "memberships", "memberships__student"
         )
-        if is_platform_admin(self.request.user):
-            return queryset
-        return queryset.filter(
-            memberships__student=self.request.user,
-            memberships__status__in=[TeamMembership.Status.INVITED, TeamMembership.Status.ACCEPTED],
-        ).distinct()
+        if not is_platform_admin(self.request.user):
+            queryset = queryset.filter(
+                memberships__student=self.request.user,
+                memberships__status__in=[TeamMembership.Status.INVITED, TeamMembership.Status.ACCEPTED],
+            ).distinct()
+
+        status_filter = self.request.query_params.get("status")
+        if status_filter:
+            if status_filter not in Team.Status.values:
+                raise ValidationError({"status": "Invalid team status."})
+            queryset = queryset.filter(status=status_filter)
+
+        event_filter = self.request.query_params.get("event")
+        if event_filter:
+            event_lookup = {"event__slug": event_filter}
+            try:
+                event_lookup = {"event_id": UUID(event_filter)}
+            except (ValueError, TypeError, AttributeError):
+                pass
+            queryset = queryset.filter(**event_lookup)
+
+        search = self.request.query_params.get("search")
+        if search:
+            queryset = queryset.filter(name__icontains=search)
+
+        return queryset
 
     def create(self, request, *args, **kwargs):
         if request.user.role != User.Role.STUDENT:
