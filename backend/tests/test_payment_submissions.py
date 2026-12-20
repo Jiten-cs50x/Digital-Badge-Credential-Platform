@@ -1,4 +1,5 @@
 from datetime import timedelta
+from io import BytesIO
 from decimal import Decimal
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
+from PIL import Image
 from rest_framework.test import APIClient
 
 from events.models import Event
@@ -54,9 +56,11 @@ def submission_setup(db):
 
 
 def valid_receipt():
+    buffer = BytesIO()
+    Image.new("RGB", (8, 8), color="white").save(buffer, format="PNG")
     return SimpleUploadedFile(
         "receipt.png",
-        b"\x89PNG\r\n\x1a\n" + b"valid-test-image-data",
+        buffer.getvalue(),
         content_type="image/png",
     )
 
