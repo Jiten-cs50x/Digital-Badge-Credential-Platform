@@ -10,6 +10,9 @@ from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
 
 
+logger = logging.getLogger(__name__)
+
+
 class ProcessOutboundEmailsView(APIView):
     """Token-protected endpoint for an external scheduler to run the email queue."""
 
