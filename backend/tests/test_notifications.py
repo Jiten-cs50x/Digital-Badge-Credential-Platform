@@ -164,3 +164,19 @@ def test_team_invitation_queues_email_for_invited_student(
     queued = OutboundEmail.objects.get(recipient=another_student.email)
     assert "Team invitation" in queued.subject
     assert team.name in queued.message
+
+
+def test_failed_email_can_be_manually_requeued():
+    queued = enqueue_email("student@example.com", "Hello", "Welcome")
+    queued.status = OutboundEmail.Status.FAILED
+    queued.attempts = 5
+    queued.last_error = "SMTP unavailable"
+    queued.save(update_fields=["status", "attempts", "last_error"])
+
+    call_command("retry_failed_emails")
+
+    queued.refresh_from_db()
+    assert queued.status == OutboundEmail.Status.PENDING
+    assert queued.attempts == 0
+    assert queued.last_error == ""
+    assert queued.next_attempt_at <= timezone.now()
