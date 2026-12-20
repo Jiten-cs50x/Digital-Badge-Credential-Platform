@@ -7,6 +7,7 @@ from django.urls import reverse
 from rest_framework import status
 
 from accounts.models import User
+from notifications.models import OutboundEmail
 
 pytestmark = pytest.mark.django_db
 
@@ -27,10 +28,10 @@ def test_password_reset_request_sends_email_with_uid_and_token(api_client):
     )
 
     assert response.status_code == status.HTTP_200_OK
-    assert len(mail.outbox) == 1
-    assert mail.outbox[0].to == [user.email]
+    queued = OutboundEmail.objects.get(recipient=user.email)
+    assert queued.status == OutboundEmail.Status.PENDING
     reset_url = next(
-        line for line in mail.outbox[0].body.splitlines()
+        line for line in queued.message.splitlines()
         if "/reset-password?" in line
     )
     query = parse_qs(urlparse(reset_url).query)
@@ -60,7 +61,7 @@ def test_password_reset_request_does_not_disclose_unknown_or_unverified_email(ap
 
     assert unknown.status_code == pending.status_code == status.HTTP_200_OK
     assert unknown.data == pending.data
-    assert len(mail.outbox) == 0
+    assert OutboundEmail.objects.count() == 0
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
@@ -84,8 +85,9 @@ def test_password_reset_changes_password_and_invalidates_refresh_tokens(api_clie
         {"email": user.email},
         format="json",
     )
+    queued = OutboundEmail.objects.get(recipient=user.email)
     reset_url = next(
-        line for line in mail.outbox[0].body.splitlines()
+        line for line in queued.message.splitlines()
         if "/reset-password?" in line
     )
     query = parse_qs(urlparse(reset_url).query)
