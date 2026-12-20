@@ -5,6 +5,10 @@ import pytest
 from django.core import mail
 from django.core.management import call_command
 from django.utils import timezone
+from django.urls import reverse
+from rest_framework.test import APIClient
+
+from registrations.models import Registration, Team, TeamMembership
 
 from notifications.models import OutboundEmail
 from notifications.services import enqueue_email
@@ -94,3 +98,70 @@ def test_worker_does_not_process_email_before_retry_time():
     assert queued.status == OutboundEmail.Status.PENDING
     assert queued.attempts == 0
     assert len(mail.outbox) == 0
+
+
+
+def test_student_registration_queues_confirmation_email(api_client, student, event):
+    api_client.force_authenticate(student)
+
+    response = api_client.post(
+        reverse("event-register", kwargs={"slug": event.slug}),
+        {"answers": {}},
+        format="json",
+    )
+
+    assert response.status_code == 201
+    queued = OutboundEmail.objects.get(recipient=student.email)
+    assert "Registration received" not in queued.subject
+    assert event.title in queued.subject
+    assert queued.status == OutboundEmail.Status.PENDING
+
+
+def test_registration_review_queues_status_email(
+    api_client, admin, student, event, make_registration
+):
+    registration = make_registration(student, Registration.Status.PENDING)
+    api_client.force_authenticate(admin)
+
+    response = api_client.post(
+        reverse("registration-review", kwargs={"pk": registration.pk}),
+        {"status": Registration.Status.REJECTED, "review_notes": "Incomplete details."},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    queued = OutboundEmail.objects.get(recipient=student.email)
+    assert "Registration update" in queued.subject
+    assert "Rejected" in queued.message
+
+
+def test_team_invitation_queues_email_for_invited_student(
+    api_client, student, another_student, event
+):
+    event.team_registration_enabled = True
+    event.min_team_size = 2
+    event.max_team_size = 5
+    event.save(update_fields=[
+        "team_registration_enabled", "min_team_size", "max_team_size"
+    ])
+    team = Team.objects.create(event=event, name="Notification Team", leader=student)
+    TeamMembership.objects.create(
+        team=team,
+        student=student,
+        role=TeamMembership.Role.LEADER,
+        status=TeamMembership.Status.ACCEPTED,
+        invited_by=student,
+        responded_at=timezone.now(),
+    )
+    api_client.force_authenticate(student)
+
+    response = api_client.post(
+        reverse("team-invite", kwargs={"pk": team.pk}),
+        {"email": another_student.email},
+        format="json",
+    )
+
+    assert response.status_code == 201
+    queued = OutboundEmail.objects.get(recipient=another_student.email)
+    assert "Team invitation" in queued.subject
+    assert team.name in queued.message
