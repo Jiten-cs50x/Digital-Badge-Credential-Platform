@@ -4,6 +4,12 @@ from accounts.models import User
 from .models import BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge
 
 
+REVIEW_DECISION_CHOICES = [
+    (BadgeAward.Status.APPROVED, "Approved"),
+    (BadgeAward.Status.REJECTED, "Rejected"),
+]
+
+
 class BadgeTemplateSerializer(serializers.ModelSerializer):
     created_by_email = serializers.EmailField(
         source="created_by.email",
@@ -255,12 +261,7 @@ class BadgeAwardSerializer(serializers.ModelSerializer):
 
 
 class BadgeAwardReviewSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(
-        choices=[
-            BadgeAward.Status.APPROVED,
-            BadgeAward.Status.REJECTED,
-        ]
-    )
+    status = serializers.ChoiceField(choices=REVIEW_DECISION_CHOICES)
     review_notes = serializers.CharField(
         required=False,
         allow_blank=True,
