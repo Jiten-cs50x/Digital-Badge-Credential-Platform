@@ -271,6 +271,18 @@ if not DEBUG:
         raise ImproperlyConfigured(
             "EMAIL_HOST must be configured when production SMTP delivery is enabled."
         )
+    if EMAIL_BACKEND == "notifications.email_backend.ResendEmailBackend":
+        if not os.getenv("RESEND_API_KEY", "").strip():
+            raise ImproperlyConfigured(
+                "RESEND_API_KEY must be configured for Resend email delivery."
+            )
+        if DEFAULT_FROM_EMAIL.endswith("@localhost"):
+            raise ImproperlyConfigured(
+                "Set DEFAULT_FROM_EMAIL to a sender address verified with Resend."
+            )
+
+# A long random secret used only by the external scheduler to trigger email processing.
+OUTBOUND_EMAIL_JOB_TOKEN = os.getenv("OUTBOUND_EMAIL_JOB_TOKEN", "").strip()
 
 # Cross-origin and CSRF configuration.
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS")
