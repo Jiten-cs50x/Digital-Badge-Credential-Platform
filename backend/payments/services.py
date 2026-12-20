@@ -1,4 +1,5 @@
 from pathlib import Path
+from decimal import Decimal
 
 from django.core.files.base import ContentFile
 from django.db import transaction
@@ -247,3 +248,132 @@ def review_payment_submission(submission, *, actor, decision, review_notes=""):
         },
     )
     return locked_submission
+
+
+class PaymentReconciliationError(ValueError):
+    """Raised when a participant change cannot safely reconcile its payment."""
+
+
+@transaction.atomic
+def reconcile_team_payment_obligation(team, *, actor, reason):
+    """
+    Recalculate a team's existing obligation using its original pricing snapshot.
+    Any evidence for the previous amount is retained but marked SUPERSEDED.
+    """
+    event = team.event.__class__.objects.select_for_update().get(pk=team.event_id)
+    locked_team = Team.objects.select_for_update().get(pk=team.pk)
+    payment = Payment.objects.select_for_update().filter(team=locked_team).first()
+    if not payment:
+        if locked_team.status in [Team.Status.PENDING, Team.Status.APPROVED]:
+            return create_team_payment_obligation(locked_team, actor=actor)
+        return None
+
+    creation_log = payment.audit_logs.filter(
+        action="PAYMENT_OBLIGATION_CREATED"
+    ).order_by("created_at").first()
+    metadata = creation_log.metadata if creation_log else {}
+    pricing_mode = metadata.get("team_pricing_mode")
+    original_count = metadata.get("accepted_member_count")
+    fee_snapshot = metadata.get("fee_amount_snapshot")
+
+    if pricing_mode == EventPaymentConfig.TeamPricingMode.PER_TEAM:
+        new_amount = payment.amount_due
+    elif pricing_mode == EventPaymentConfig.TeamPricingMode.PER_PARTICIPANT:
+        if fee_snapshot is not None:
+            unit_fee = Decimal(str(fee_snapshot))
+        elif original_count:
+            unit_fee = payment.amount_due / Decimal(str(original_count))
+        else:
+            raise PaymentReconciliationError(
+                "The original per-participant pricing snapshot is unavailable; manual reconciliation is required."
+            )
+        accepted_count = TeamMembership.objects.filter(
+            team=locked_team, status=TeamMembership.Status.ACCEPTED
+        ).count()
+        new_amount = unit_fee * accepted_count
+    else:
+        raise PaymentReconciliationError(
+            "The original team pricing mode is unavailable; manual reconciliation is required."
+        )
+
+    if new_amount <= 0:
+        raise PaymentReconciliationError("A team payment obligation must remain positive.")
+    if new_amount == payment.amount_due:
+        return payment
+
+    if payment.status in [Payment.Status.REFUND_PENDING, Payment.Status.REFUNDED]:
+        raise PaymentReconciliationError(
+            "A payment undergoing or completing a refund cannot be adjusted automatically."
+        )
+
+    old_amount = payment.amount_due
+    now = timezone.now()
+    old_submissions = list(
+        payment.submissions.select_for_update().filter(
+            status__in=[
+                PaymentSubmission.Status.PENDING,
+                PaymentSubmission.Status.VERIFIED,
+            ]
+        )
+    )
+    for submission in old_submissions:
+        submission.status = PaymentSubmission.Status.SUPERSEDED
+        submission.reviewed_by = actor
+        submission.reviewed_at = now
+        submission.review_notes = (
+            f"Superseded because the team payment obligation changed from "
+            f"{old_amount} to {new_amount}. {reason}"
+        ).strip()
+        submission.save(update_fields=[
+            "status", "reviewed_by", "reviewed_at", "review_notes"
+        ])
+        PaymentAuditLog.objects.create(
+            payment=payment,
+            submission=submission,
+            actor=actor,
+            action="PAYMENT_SUBMISSION_SUPERSEDED",
+            notes=submission.review_notes,
+            metadata={"old_amount_due": str(old_amount), "new_amount_due": str(new_amount)},
+        )
+
+    payment.amount_due = new_amount
+    payment.status = Payment.Status.PENDING
+    payment.save(update_fields=["amount_due", "status", "updated_at"])
+    PaymentAuditLog.objects.create(
+        payment=payment,
+        actor=actor,
+        action="PAYMENT_AMOUNT_ADJUSTED",
+        notes=reason,
+        metadata={
+            "old_amount_due": str(old_amount),
+            "new_amount_due": str(new_amount),
+            "pricing_mode": pricing_mode,
+        },
+    )
+    return payment
+
+
+@transaction.atomic
+def transfer_individual_payment_obligation(original_registration, replacement_registration, *, actor, reason):
+    """Transfer an existing individual payment to its substitute without losing history."""
+    payment = Payment.objects.select_for_update().filter(
+        registration=original_registration
+    ).first()
+    if not payment:
+        return None
+    if original_registration.event_id != replacement_registration.event_id:
+        raise PaymentReconciliationError("Replacement registration must belong to the same event.")
+
+    payment.registration = replacement_registration
+    payment.save(update_fields=["registration", "updated_at"])
+    PaymentAuditLog.objects.create(
+        payment=payment,
+        actor=actor,
+        action="PAYMENT_OWNER_SUBSTITUTED",
+        notes=reason,
+        metadata={
+            "previous_registration_id": str(original_registration.pk),
+            "replacement_registration_id": str(replacement_registration.pk),
+        },
+    )
+    return payment
