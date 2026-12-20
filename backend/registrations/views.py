@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from accounts.models import User
 from events.models import Event
 from payments.models import EventPaymentConfig, Payment
+from notifications.services import enqueue_email
 from notifications.messages import (
     queue_registration_status,
     queue_team_invitation,
@@ -611,6 +612,12 @@ class TeamViewSet(viewsets.ModelViewSet):
                 membership.status = TeamMembership.Status.DECLINED
             membership.responded_at = timezone.now()
             membership.save(update_fields=["status", "responded_at", "updated_at"])
+            enqueue_email(
+                team.leader.email,
+                f"Team invitation {decision.lower()}: {team.name}",
+                f"{membership.student.get_full_name() or membership.student.email} {decision.lower()}ed the invitation to {team.name}.",
+                dedupe_key=f"team-invitation-response:{membership.pk}:{decision}",
+            )
         return Response(TeamMembershipSerializer(membership).data)
 
     @action(detail=True, methods=["post"])
