@@ -1,0 +1,134 @@
+from decimal import Decimal
+from pathlib import Path
+
+from django.core.files.base import ContentFile
+from django.db import transaction
+from django.utils import timezone
+
+from registrations.models import Registration, Team, TeamMembership
+
+from .models import EventPaymentConfig, Payment, PaymentAuditLog
+
+
+class PaymentObligationError(ValueError):
+    """Raised when a payment obligation cannot be created for its owner."""
+
+
+def _snapshot_qr(config, payment):
+    """Copy the configured QR into payment-owned storage so later edits do not change it."""
+    if not config.upi_qr:
+        return
+
+    config.upi_qr.open("rb")
+    try:
+        content = config.upi_qr.read()
+    finally:
+        config.upi_qr.close()
+
+    suffix = Path(config.upi_qr.name).suffix or ".img"
+    payment.upi_qr_snapshot.save(
+        f"{payment.pk}{suffix}",
+        ContentFile(content),
+        save=False,
+    )
+
+
+def _create_obligation(*, config, actor, registration=None, team=None, amount, metadata=None):
+    if bool(registration) == bool(team):
+        raise PaymentObligationError("Exactly one registration or team is required.")
+
+    lookup = {"registration": registration} if registration else {"team": team}
+    existing = Payment.objects.filter(**lookup).first()
+    if existing:
+        return existing, False
+
+    payment = Payment(
+        **lookup,
+        amount_due=amount,
+        currency=config.currency,
+        upi_id_snapshot=config.upi_id,
+        instructions_snapshot=config.instructions,
+    )
+    _snapshot_qr(config, payment)
+    payment.save()
+
+    audit_metadata = {
+        "amount_due": str(amount),
+        "currency": config.currency,
+        **(metadata or {}),
+    }
+    PaymentAuditLog.objects.create(
+        payment=payment,
+        actor=actor,
+        action="PAYMENT_OBLIGATION_CREATED",
+        notes="Payment obligation created from the event payment configuration.",
+        metadata=audit_metadata,
+    )
+    return payment, True
+
+
+@transaction.atomic
+def create_individual_payment_obligation(registration, *, actor):
+    """
+    Create the immutable payment obligation for an individual registration.
+    Free events (or events without a payment configuration) return None.
+    """
+    event = registration.event.__class__.objects.select_for_update().get(pk=registration.event_id)
+    locked_registration = Registration.objects.select_for_update().select_related("event").get(
+        pk=registration.pk
+    )
+    config = EventPaymentConfig.objects.select_for_update().filter(event=event).first()
+    if not config or not config.is_paid:
+        return None
+
+    payment, _ = _create_obligation(
+        config=config,
+        actor=actor,
+        registration=locked_registration,
+        amount=config.fee_amount,
+        metadata={"owner_type": "REGISTRATION"},
+    )
+    return payment
+
+
+@transaction.atomic
+def create_team_payment_obligation(team, *, actor):
+    """
+    Create one payment obligation for a submitted team.
+    PER_PARTICIPANT multiplies the fee by accepted members; PER_TEAM is flat.
+    """
+    event = team.event.__class__.objects.select_for_update().get(pk=team.event_id)
+    locked_team = Team.objects.select_for_update().get(pk=team.pk)
+    config = EventPaymentConfig.objects.select_for_update().filter(event=event).first()
+    if not config or not config.is_paid:
+        return None
+
+    if locked_team.status not in [Team.Status.PENDING, Team.Status.APPROVED]:
+        raise PaymentObligationError("A team must be submitted before its payment can be created.")
+
+    accepted_count = TeamMembership.objects.select_for_update().filter(
+        team=locked_team,
+        status=TeamMembership.Status.ACCEPTED,
+    ).count()
+    if accepted_count < event.min_team_size or accepted_count > event.max_team_size:
+        raise PaymentObligationError("Accepted team membership is outside the event's configured size limits.")
+
+    if config.team_pricing_mode == EventPaymentConfig.TeamPricingMode.PER_PARTICIPANT:
+        amount = config.fee_amount * accepted_count
+    elif config.team_pricing_mode == EventPaymentConfig.TeamPricingMode.PER_TEAM:
+        amount = config.fee_amount
+    else:
+        raise PaymentObligationError("Unsupported team pricing mode.")
+
+    payment, _ = _create_obligation(
+        config=config,
+        actor=actor,
+        team=locked_team,
+        amount=amount,
+        metadata={
+            "owner_type": "TEAM",
+            "team_pricing_mode": config.team_pricing_mode,
+            "accepted_member_count": accepted_count,
+        },
+    )
+    return payment
