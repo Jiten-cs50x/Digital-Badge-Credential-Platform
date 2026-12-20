@@ -6,7 +6,7 @@ from rest_framework.test import APITestCase
 
 from accounts.models import User
 from events.models import Event
-from registrations.models import Registration
+from registrations.models import Registration, Team, TeamMembership
 
 
 class CollectionPaginationTests(APITestCase):
@@ -230,3 +230,69 @@ class CollectionPaginationTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 1)
         self.assertEqual(len(response.data["results"]), 1)
+
+    def test_team_filters_by_status_event_and_name(self):
+        matching = Team.objects.create(
+            event=self.event,
+            name="Robotics Crew",
+            leader=self.student,
+            status=Team.Status.APPROVED,
+        )
+        Team.objects.create(
+            event=self.event,
+            name="Robotics Draft",
+            leader=self.admin,
+            status=Team.Status.DRAFT,
+        )
+
+        self.client.force_authenticate(self.admin)
+        response = self.client.get(
+            reverse("team-list"),
+            {
+                "status": Team.Status.APPROVED,
+                "event": self.event.slug,
+                "search": "Robotics",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["id"], str(matching.pk))
+
+    def test_team_filters_preserve_student_membership_scope(self):
+        visible_team = Team.objects.create(
+            event=self.event,
+            name="My Team",
+            leader=self.student,
+            status=Team.Status.DRAFT,
+        )
+        hidden_team = Team.objects.create(
+            event=self.event,
+            name="Other Team",
+            leader=self.admin,
+            status=Team.Status.DRAFT,
+        )
+        TeamMembership.objects.create(
+            team=visible_team,
+            student=self.student,
+            role=TeamMembership.Role.LEADER,
+            status=TeamMembership.Status.ACCEPTED,
+            invited_by=self.student,
+        )
+        TeamMembership.objects.create(
+            team=hidden_team,
+            student=self.admin,
+            role=TeamMembership.Role.LEADER,
+            status=TeamMembership.Status.ACCEPTED,
+            invited_by=self.admin,
+        )
+
+        self.client.force_authenticate(self.student)
+        response = self.client.get(
+            reverse("team-list"),
+            {"status": Team.Status.DRAFT, "search": "Team"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["id"], str(visible_team.pk))
