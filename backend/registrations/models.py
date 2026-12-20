@@ -273,3 +273,10 @@ class TeamMembershipAddition(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["event", "created_at"])]
+
+
+# Module-level aliases allow drf-spectacular to resolve nested TextChoices.
+RegistrationStatusChoices = Registration.Status
+AttendanceStatusChoices = Attendance.Status
+TeamStatusChoices = Team.Status
+TeamMembershipStatusChoices = TeamMembership.Status
