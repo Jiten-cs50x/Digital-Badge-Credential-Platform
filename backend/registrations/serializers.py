@@ -75,7 +75,7 @@ class RegistrationSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def get_attendance(self, obj):
+    def get_attendance(self, obj) -> dict | None:
         try:
             attendance = obj.attendance
         except Attendance.DoesNotExist:
@@ -159,10 +159,10 @@ class TeamSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def get_accepted_member_count(self, obj):
+    def get_accepted_member_count(self, obj) -> int:
         return obj.memberships.filter(status=TeamMembership.Status.ACCEPTED).count()
 
-    def get_reserved_slot_count(self, obj):
+    def get_reserved_slot_count(self, obj) -> int:
         return obj.memberships.filter(
             status__in=[TeamMembership.Status.ACCEPTED, TeamMembership.Status.INVITED]
         ).count()
