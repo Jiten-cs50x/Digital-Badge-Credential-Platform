@@ -238,3 +238,7 @@ class Credential(models.Model):
 
     def __str__(self):
         return f"Credential {self.public_id}"
+
+
+# Module-level aliases allow drf-spectacular to resolve nested TextChoices.
+BadgeAwardStatusChoices = BadgeAward.Status
