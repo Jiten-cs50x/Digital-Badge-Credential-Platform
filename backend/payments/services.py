@@ -299,6 +299,17 @@ def reconcile_team_payment_obligation(team, *, actor, reason):
     if new_amount <= 0:
         raise PaymentReconciliationError("A team payment obligation must remain positive.")
     if new_amount == payment.amount_due:
+        PaymentAuditLog.objects.create(
+            payment=payment,
+            actor=actor,
+            action="PAYMENT_TEAM_MEMBERSHIP_RECONCILED",
+            notes=reason,
+            metadata={
+                "amount_due": str(payment.amount_due),
+                "pricing_mode": pricing_mode,
+                "amount_changed": False,
+            },
+        )
         return payment
 
     if payment.status in [Payment.Status.REFUND_PENDING, Payment.Status.REFUNDED]:
