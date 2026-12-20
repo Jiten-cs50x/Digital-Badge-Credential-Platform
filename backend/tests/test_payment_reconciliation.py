@@ -169,6 +169,17 @@ def test_adding_team_member_adjusts_per_participant_payment_and_supersedes_old_e
         submission=old_submission,
     ).exists()
 
+    # After Accounts verifies the adjusted amount, the added member can be approved.
+    add_verified_submission(payment, setup["leader"], setup["accounts"])
+    approval = setup["client"].post(
+        reverse("registration-review", kwargs={"pk": added_registration.pk}),
+        {"status": "APPROVED", "review_notes": "Adjusted team payment verified."},
+        format="json",
+    )
+    assert approval.status_code == 200
+    added_registration.refresh_from_db()
+    assert added_registration.status == Registration.Status.APPROVED
+
 
 @pytest.mark.django_db
 def test_team_substitution_keeps_verified_payment_when_member_count_is_unchanged(
