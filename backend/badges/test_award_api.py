@@ -9,7 +9,7 @@ from django.urls import reverse
 from rest_framework import status
 
 from badges.models import BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge
-from registrations.models import Attendance, Registration
+from registrations.models import Attendance, Registration, Team, TeamMembership
 
 pytestmark = pytest.mark.django_db
 
@@ -1234,3 +1234,201 @@ def test_student_cannot_bulk_issue_credentials(
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
     assert Credential.objects.count() == 0
+
+
+def team_credential_issue_url(event, team, event_badge):
+    return reverse(
+        "team-credential-issue",
+        kwargs={
+            "event_slug": event.slug,
+            "team_id": team.pk,
+            "event_badge_id": event_badge.pk,
+        },
+    )
+
+
+def make_approved_team(event, admin, members):
+    team = Team.objects.create(
+        event=event,
+        name="Credential Test Team",
+        leader=members[0],
+        status=Team.Status.APPROVED,
+        reviewed_by=admin,
+        reviewed_at=timezone.now(),
+    )
+    memberships = []
+    for index, student in enumerate(members):
+        memberships.append(TeamMembership.objects.create(
+            team=team,
+            student=student,
+            role=(
+                TeamMembership.Role.LEADER
+                if index == 0 else TeamMembership.Role.MEMBER
+            ),
+            status=TeamMembership.Status.ACCEPTED,
+            invited_by=admin,
+            responded_at=timezone.now(),
+        ))
+    return team, memberships
+
+
+def test_admin_issues_individual_credentials_to_every_approved_team_member(
+    api_client, admin, student, another_student, event, make_registration
+):
+    event_badge = make_event_badge(event, admin, name="Team Achievement")
+    team, memberships = make_approved_team(
+        event, admin, [student, another_student]
+    )
+    for member in (student, another_student):
+        make_registration(member, status=Registration.Status.APPROVED)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        team_credential_issue_url(event, team, event_badge),
+        {"category": BadgeAward.Category.WINNER, "reason": "Won as a team."},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data["recipient_count"] == 2
+    assert response.data["created_count"] == 2
+    assert response.data["already_issued_count"] == 0
+    assert BadgeAward.objects.filter(event_badge=event_badge).count() == 2
+    credentials = Credential.objects.filter(
+        badge_award__event_badge=event_badge
+    ).select_related("badge_award")
+    assert credentials.count() == 2
+    assert len({credential.public_id for credential in credentials}) == 2
+    assert {credential.badge_award.student_id for credential in credentials} == {
+        student.pk, another_student.pk
+    }
+    assert all(
+        credential.issued_by == admin
+        and credential.issuance_method == Credential.IssuanceMethod.MANUAL
+        for credential in credentials
+    )
+
+
+def test_team_credential_issuance_is_idempotent(
+    api_client, admin, student, another_student, event, make_registration
+):
+    event_badge = make_event_badge(event, admin)
+    team, _ = make_approved_team(event, admin, [student, another_student])
+    for member in (student, another_student):
+        make_registration(member, status=Registration.Status.APPROVED)
+    api_client.force_authenticate(user=admin)
+    url = team_credential_issue_url(event, team, event_badge)
+
+    first = api_client.post(url, {}, format="json")
+    second = api_client.post(url, {}, format="json")
+
+    assert first.status_code == status.HTTP_200_OK
+    assert first.data["created_count"] == 2
+    assert second.status_code == status.HTTP_200_OK
+    assert second.data["created_count"] == 0
+    assert second.data["already_issued_count"] == 2
+    assert BadgeAward.objects.filter(event_badge=event_badge).count() == 2
+    assert Credential.objects.filter(
+        badge_award__event_badge=event_badge
+    ).count() == 2
+
+
+def test_team_credential_issuance_requires_approved_team(
+    api_client, admin, student, another_student, event, make_registration
+):
+    event_badge = make_event_badge(event, admin)
+    team, _ = make_approved_team(event, admin, [student, another_student])
+    team.status = Team.Status.PENDING
+    team.save(update_fields=["status"])
+    for member in (student, another_student):
+        make_registration(member, status=Registration.Status.APPROVED)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        team_credential_issue_url(event, team, event_badge), {}, format="json"
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert not BadgeAward.objects.exists()
+    assert not Credential.objects.exists()
+
+
+def test_team_credential_issuance_is_atomic_if_member_registration_is_not_approved(
+    api_client, admin, student, another_student, event, make_registration
+):
+    event_badge = make_event_badge(event, admin)
+    team, _ = make_approved_team(event, admin, [student, another_student])
+    make_registration(student, status=Registration.Status.APPROVED)
+    make_registration(another_student, status=Registration.Status.PENDING)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        team_credential_issue_url(event, team, event_badge), {}, format="json"
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert not BadgeAward.objects.exists()
+    assert not Credential.objects.exists()
+
+
+def test_team_credential_issuance_does_not_override_pending_member_award(
+    api_client, admin, student, another_student, event, make_registration
+):
+    event_badge = make_event_badge(event, admin)
+    team, _ = make_approved_team(event, admin, [student, another_student])
+    for member in (student, another_student):
+        make_registration(member, status=Registration.Status.APPROVED)
+    BadgeAward.objects.create(
+        event_badge=event_badge,
+        student=another_student,
+        status=BadgeAward.Status.PENDING,
+    )
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        team_credential_issue_url(event, team, event_badge), {}, format="json"
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert not Credential.objects.exists()
+    assert BadgeAward.objects.filter(
+        event_badge=event_badge, status=BadgeAward.Status.PENDING
+    ).count() == 1
+
+
+def test_team_credential_issuance_rejects_badge_from_another_event(
+    api_client, admin, student, another_student, event, make_registration, make_event
+):
+    event_badge = make_event_badge(event, admin)
+    other_event = make_event("Other Credential Event")
+    other_badge = make_event_badge(other_event, admin, name="Other Event Badge")
+    team, _ = make_approved_team(event, admin, [student, another_student])
+    for member in (student, another_student):
+        make_registration(member, status=Registration.Status.APPROVED)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        team_credential_issue_url(event, team, other_badge), {}, format="json"
+    )
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+    assert not BadgeAward.objects.exists()
+    assert not Credential.objects.exists()
+
+
+def test_student_cannot_issue_team_credentials(
+    api_client, student, another_student, admin, event, make_registration
+):
+    event_badge = make_event_badge(event, admin)
+    team, _ = make_approved_team(event, admin, [student, another_student])
+    for member in (student, another_student):
+        make_registration(member, status=Registration.Status.APPROVED)
+    api_client.force_authenticate(user=student)
+
+    response = api_client.post(
+        team_credential_issue_url(event, team, event_badge), {}, format="json"
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert not BadgeAward.objects.exists()
+    assert not Credential.objects.exists()
