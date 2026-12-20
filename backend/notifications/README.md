@@ -21,7 +21,9 @@ python manage.py process_outbound_emails --batch-size 100 --max-attempts 5
 Failed attempts are retried with exponential backoff (starting at one minute,
 capped at one hour). Messages become permanently failed after the configured
 maximum number of attempts. Administrators can inspect queue state and delivery
-errors in Django admin under Outbound emails.
+errors in Django admin under Outbound emails. After correcting the SMTP issue,
+requeue failed messages with `python manage.py retry_failed_emails` (optionally
+`--limit 250`).
 
 ## Deployment
 
