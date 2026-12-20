@@ -321,6 +321,7 @@ if USE_OBJECT_STORAGE:
         "AWS_STORAGE_BUCKET_NAME",
         "AWS_PRIVATE_STORAGE_BUCKET_NAME",
         "AWS_S3_ENDPOINT_URL",
+        "R2_PUBLIC_CUSTOM_DOMAIN",
     )
     missing_storage_settings = [
         name for name in OBJECT_STORAGE_REQUIRED if not os.getenv(name, "").strip()
@@ -336,6 +337,11 @@ if USE_OBJECT_STORAGE:
     AWS_STORAGE_BUCKET_NAME = os.environ["AWS_STORAGE_BUCKET_NAME"]
     AWS_PRIVATE_STORAGE_BUCKET_NAME = os.environ["AWS_PRIVATE_STORAGE_BUCKET_NAME"]
     AWS_S3_ENDPOINT_URL = os.environ["AWS_S3_ENDPOINT_URL"].rstrip("/")
+    R2_PUBLIC_CUSTOM_DOMAIN = os.environ["R2_PUBLIC_CUSTOM_DOMAIN"].strip().strip("/")
+    if "://" in R2_PUBLIC_CUSTOM_DOMAIN or "/" in R2_PUBLIC_CUSTOM_DOMAIN:
+        raise ImproperlyConfigured(
+            "R2_PUBLIC_CUSTOM_DOMAIN must be a hostname only, without a scheme or path."
+        )
     AWS_S3_REGION_NAME = os.getenv("AWS_S3_REGION_NAME", "auto")
     AWS_S3_SIGNATURE_VERSION = "s3v4"
     AWS_DEFAULT_ACL = None
@@ -351,6 +357,10 @@ if USE_OBJECT_STORAGE:
                 "default_acl": None,
                 "querystring_auth": False,
                 "file_overwrite": False,
+                # Public assets are served through the R2 bucket's configured
+                # Cloudflare custom domain, never through private bucket URLs.
+                "custom_domain": R2_PUBLIC_CUSTOM_DOMAIN,
+                "url_protocol": "https:",
             },
         },
         "private_receipts": {
