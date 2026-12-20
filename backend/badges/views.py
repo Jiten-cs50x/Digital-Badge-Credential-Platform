@@ -27,6 +27,7 @@ from .serializers import (
     TeamCredentialIssueSerializer,
     CredentialSerializer,
     CredentialRevocationSerializer,
+    CredentialReplacementSerializer,
     PublicCredentialVerificationSerializer,
 )
 from .services import issue_credential, render_certificate_pdf, render_credential_certificate_pdf
@@ -737,6 +738,64 @@ class TeamCredentialIssueView(APIView):
             "already_issued_count": len(student_ids) - created_count,
             "credentials": CredentialSerializer(ordered_credentials, many=True).data,
         }, status=status.HTTP_200_OK)
+
+
+class CredentialReplaceView(APIView):
+    """Reissue a credential while retaining the original public verification record."""
+
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+
+    def post(self, request, credential_id):
+        serializer = CredentialReplacementSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reason = serializer.validated_data["reason"]
+
+        with transaction.atomic():
+            original = get_object_or_404(
+                Credential.objects.select_for_update().select_related(
+                    "badge_award__student",
+                    "badge_award__event_badge__event",
+                    "badge_award__event_badge__badge_template",
+                ),
+                pk=credential_id,
+            )
+            if original.is_revoked:
+                return Response(
+                    {"detail": "A revoked credential cannot be replaced again."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if Credential.objects.filter(replaces=original).exists():
+                return Response(
+                    {"detail": "This credential already has a replacement."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if original.badge_award.status != BadgeAward.Status.APPROVED:
+                raise ValidationError({
+                    "award": "Only credentials for approved awards can be replaced."
+                })
+
+            issued_at = timezone.now()
+            original.is_revoked = True
+            original.revoked_at = issued_at
+            original.revoked_by = request.user
+            original.revocation_reason = f"Replaced: {reason}"
+            original.save(update_fields=[
+                "is_revoked", "revoked_at", "revoked_by", "revocation_reason"
+            ])
+
+            replacement = issue_credential(
+                original.badge_award,
+                issued_at,
+                issued_by=request.user,
+                issuance_method=Credential.IssuanceMethod.REISSUE,
+                replaces=original,
+                replacement_reason=reason,
+            )
+
+        return Response({
+            "original": CredentialSerializer(original).data,
+            "replacement": CredentialSerializer(replacement).data,
+        }, status=status.HTTP_201_CREATED)
 
 
 class CredentialRevokeView(APIView):
