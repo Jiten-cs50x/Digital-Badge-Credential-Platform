@@ -6,6 +6,8 @@ from rest_framework import serializers
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 
+from config.upload_validation import validate_image_upload, validate_pdf_upload
+
 from .models import Payment, PaymentSubmission
 
 
@@ -48,18 +50,19 @@ class PaymentSubmissionCreateSerializer(serializers.Serializer):
     def validate_receipt(self, uploaded):
         if uploaded.size > self.MAX_RECEIPT_SIZE:
             raise serializers.ValidationError("Receipt must be 5 MB or smaller.")
-        content_type = getattr(uploaded, "content_type", "")
-        expected = self.ALLOWED_TYPES.get(content_type)
-        if not expected:
-            raise serializers.ValidationError("Only PDF, PNG, and JPEG receipts are accepted.")
-        extension, signature = expected
-        if not uploaded.name.lower().endswith(extension):
-            raise serializers.ValidationError("Receipt extension does not match its file type.")
-        header = uploaded.read(len(signature))
-        uploaded.seek(0)
-        if header != signature:
-            raise serializers.ValidationError("Receipt file content does not match its declared type.")
-        return uploaded
+        extension = uploaded.name.lower().rsplit(".", 1)[-1] if "." in uploaded.name else ""
+        if extension == "pdf":
+            return validate_pdf_upload(
+                uploaded, max_size=self.MAX_RECEIPT_SIZE, label="Receipt"
+            )
+        if extension in {"png", "jpg", "jpeg"}:
+            return validate_image_upload(
+                uploaded,
+                allowed_formats={"PNG", "JPEG"},
+                max_size=self.MAX_RECEIPT_SIZE,
+                label="Receipt",
+            )
+        raise serializers.ValidationError("Only PDF, PNG, and JPEG receipts are accepted.")
 
 
 class PaymentSubmissionReadSerializer(serializers.ModelSerializer):
