@@ -132,6 +132,13 @@ class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
                 return Response({"detail": "Only pending, approved, or waitlisted registrations can be replaced."}, status=400)
             if original.student_id == replacement_student.pk:
                 return Response({"detail": "A participant cannot replace themselves."}, status=400)
+            existing_payment = Payment.objects.filter(registration=original).first()
+            if existing_payment and existing_payment.status in [
+                Payment.Status.REFUND_PENDING, Payment.Status.REFUNDED
+            ]:
+                return Response({
+                    "detail": "A registration with a pending or completed refund cannot be substituted automatically."
+                }, status=409)
             if Registration.objects.filter(event=event, student=replacement_student).exists():
                 return Response({"detail": "The substitute already has a registration for this event."}, status=409)
             if TeamMembership.objects.filter(
