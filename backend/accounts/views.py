@@ -77,7 +77,7 @@ class ResendVerificationEmailView(APIView):
             user = User.objects.filter(
                 email__iexact=email.strip(),
                 role=User.Role.STUDENT,
-                is_active=False,
+                is_active=True,\n                is_email_verified=False,
             ).first()
             if user:
                 send_verification_email(user)
