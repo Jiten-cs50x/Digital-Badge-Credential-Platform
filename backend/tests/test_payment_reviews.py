@@ -1,5 +1,8 @@
 from datetime import timedelta
 from decimal import Decimal
+from io import BytesIO
+
+from PIL import Image
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -12,6 +15,14 @@ from payments.models import EventPaymentConfig, Payment, PaymentAuditLog, Paymen
 from registrations.models import Registration, Team, TeamMembership
 
 User = get_user_model()
+
+
+def valid_png_upload(name):
+    buffer = BytesIO()
+    Image.new("RGB", (8, 8), "white").save(buffer, format="PNG")
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
+
+
 
 
 @pytest.fixture
@@ -62,11 +73,7 @@ def payment_review_setup(db):
         amount_paid=Decimal("250.00"),
         transaction_date=timezone.localdate(),
         payer_name="Student Payer",
-        receipt=SimpleUploadedFile(
-            "review-receipt.png",
-            b"\x89PNG\r\n\x1a\n" + b"payment-review-test",
-            content_type="image/png",
-        ),
+        receipt=valid_png_upload("review-receipt.png"),
         submitted_by=student,
     )
     accounts_client = APIClient()
@@ -173,11 +180,7 @@ def test_accounts_can_reject_submission_and_student_can_resubmit(payment_review_
             "amount_paid": "250.00",
             "transaction_date": timezone.localdate().isoformat(),
             "payer_name": "Student Payer",
-            "receipt": SimpleUploadedFile(
-                "retry.png",
-                b"\x89PNG\r\n\x1a\n" + b"retry-test-image",
-                content_type="image/png",
-            ),
+            "receipt": valid_png_upload("retry.png"),
         },
         format="multipart",
     )
