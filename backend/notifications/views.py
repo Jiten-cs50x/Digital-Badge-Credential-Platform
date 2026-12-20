@@ -36,7 +36,8 @@ class ProcessOutboundEmailsView(APIView):
         try:
             call_command("process_outbound_emails", batch_size=50)
         except Exception:
-            # Do not return exception details to an unauthenticated public endpoint.
+            # Keep details in server logs, never in the public response.
+            logger.exception("Scheduled outbound email processing failed.")
             return Response(
                 {"detail": "Email processing failed. Check application logs."},
                 status=500,
