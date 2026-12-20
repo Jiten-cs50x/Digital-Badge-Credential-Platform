@@ -190,6 +190,9 @@ def test_team_substitution_keeps_verified_payment_when_member_count_is_unchanged
     assert payment.amount_due == Decimal("500.00")
     assert payment.status == Payment.Status.VERIFIED
     assert submission.status == PaymentSubmission.Status.VERIFIED
+    assert PaymentAuditLog.objects.filter(
+        payment=payment, action="PAYMENT_TEAM_MEMBERSHIP_RECONCILED"
+    ).exists()
 
 
 @pytest.mark.django_db
