@@ -318,11 +318,17 @@ class CredentialSerializer(serializers.ModelSerializer):
             "issued_at",
             "issued_by",
             "issuance_method",
+            "replaces",
+            "replacement_reason",
             "snapshot",
             "is_revoked",
             "revoked_at",
         ]
         read_only_fields = fields
+
+
+class CredentialReplacementSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=1000, allow_blank=False, trim_whitespace=True)
 
 
 class CredentialRevocationSerializer(serializers.Serializer):
@@ -337,6 +343,8 @@ class CredentialRevocationSerializer(serializers.Serializer):
 
 class PublicCredentialVerificationSerializer(serializers.ModelSerializer):
     is_valid = serializers.SerializerMethodField()
+    replacement_public_id = serializers.SerializerMethodField()
+    replaces_public_id = serializers.SerializerMethodField()
 
     class Meta:
         model = Credential
@@ -346,9 +354,18 @@ class PublicCredentialVerificationSerializer(serializers.ModelSerializer):
             "snapshot",
             "is_revoked",
             "revoked_at",
+            "replacement_public_id",
+            "replaces_public_id",
             "is_valid",
         ]
         read_only_fields = fields
 
     def get_is_valid(self, obj):
         return not obj.is_revoked
+
+    def get_replacement_public_id(self, obj):
+        replacement = Credential.objects.filter(replaces=obj).only("public_id").first()
+        return replacement.public_id if replacement else None
+
+    def get_replaces_public_id(self, obj):
+        return obj.replaces.public_id if obj.replaces_id else None
