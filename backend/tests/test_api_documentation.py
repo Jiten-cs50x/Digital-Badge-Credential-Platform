@@ -57,3 +57,27 @@ def test_collection_endpoints_document_standard_pagination_parameters():
             parameter["name"] for parameter in operation.get("parameters", [])
         }
         assert {"page", "page_size"}.issubset(parameter_names)
+
+def test_payment_and_badge_award_lists_document_paginated_response_envelopes():
+    response = APIClient().get("/api/v1/schema/")
+
+    assert response.status_code == 200
+    paths = response.data["paths"]
+    collection_paths = (
+        "/api/v1/payments/mine/",
+        "/api/v1/payments/review-queue/",
+        "/api/v1/events/{event_slug}/badges/{event_badge_id}/awards/",
+    )
+
+    for path in collection_paths:
+        operation = paths[path]["get"]
+        parameter_names = {
+            parameter["name"] for parameter in operation.get("parameters", [])
+        }
+        assert {"page", "page_size"}.issubset(parameter_names)
+
+        schema = operation["responses"]["200"]["content"]["application/json"]["schema"]
+        assert schema["type"] == "object"
+        assert {"count", "next", "previous", "results"}.issubset(
+            schema["properties"]
+        )
