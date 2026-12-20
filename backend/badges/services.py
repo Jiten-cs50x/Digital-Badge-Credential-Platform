@@ -16,8 +16,8 @@ def build_credential_snapshot(award, issued_at):
     }
 
 
-def issue_credential(award, issued_at):
-    """Create one credential for an already-approved award."""
+def issue_credential(award, issued_at, issued_by=None, issuance_method=Credential.IssuanceMethod.AWARD):
+    """Create one credential for an already-approved award and record its issuer."""
     if award.status != BadgeAward.Status.APPROVED:
         raise ValueError("Only approved badge awards can receive credentials.")
 
@@ -26,6 +26,8 @@ def issue_credential(award, issued_at):
         badge_award=award,
         snapshot=snapshot,
         issued_at=issued_at,
+        issued_by=issued_by,
+        issuance_method=issuance_method,
     )
 
 
