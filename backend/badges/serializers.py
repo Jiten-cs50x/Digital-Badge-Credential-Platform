@@ -365,7 +365,7 @@ class PublicCredentialVerificationSerializer(serializers.ModelSerializer):
 
     def get_replacement_public_id(self, obj):
         replacement = Credential.objects.filter(replaces=obj).only("public_id").first()
-        return replacement.public_id if replacement else None
+        return str(replacement.public_id) if replacement else None
 
     def get_replaces_public_id(self, obj):
-        return obj.replaces.public_id if obj.replaces_id else None
+        return str(obj.replaces.public_id) if obj.replaces_id else None
