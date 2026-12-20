@@ -83,3 +83,59 @@ class MyPaymentSerializer(serializers.ModelSerializer):
         if instance.team_id:
             data["event_title"] = instance.team.event.title
         return data
+
+
+
+class PaymentReviewSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=[
+            (PaymentSubmission.Status.VERIFIED, "Verified"),
+            (PaymentSubmission.Status.REJECTED, "Rejected"),
+        ]
+    )
+    review_notes = serializers.CharField(required=False, allow_blank=True, default="", max_length=2000)
+
+    def validate(self, attrs):
+        if (
+            attrs["status"] == PaymentSubmission.Status.REJECTED
+            and not attrs.get("review_notes", "").strip()
+        ):
+            raise serializers.ValidationError({
+                "review_notes": "A rejection reason is required."
+            })
+        attrs["review_notes"] = attrs.get("review_notes", "").strip()
+        return attrs
+
+
+class AccountsPaymentQueueSerializer(serializers.ModelSerializer):
+    payment_id = serializers.UUIDField(source="payment_id", read_only=True)
+    event_title = serializers.SerializerMethodField()
+    owner_type = serializers.SerializerMethodField()
+    owner_label = serializers.SerializerMethodField()
+    submitted_by_email = serializers.EmailField(source="submitted_by.email", read_only=True)
+    amount_due = serializers.DecimalField(
+        source="payment.amount_due", max_digits=10, decimal_places=2, read_only=True
+    )
+    currency = serializers.CharField(source="payment.currency", read_only=True)
+
+    class Meta:
+        model = PaymentSubmission
+        fields = [
+            "id", "payment_id", "event_title", "owner_type", "owner_label",
+            "submitted_by_email", "utr", "amount_paid", "amount_due", "currency",
+            "transaction_date", "payer_name", "status", "submitted_at",
+        ]
+        read_only_fields = fields
+
+    def get_event_title(self, obj):
+        if obj.payment.registration_id:
+            return obj.payment.registration.event.title
+        return obj.payment.team.event.title
+
+    def get_owner_type(self, obj):
+        return "REGISTRATION" if obj.payment.registration_id else "TEAM"
+
+    def get_owner_label(self, obj):
+        if obj.payment.registration_id:
+            return obj.payment.registration.student.email
+        return obj.payment.team.name
