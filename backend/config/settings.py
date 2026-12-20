@@ -104,9 +104,10 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Neon supplies a PostgreSQL connection URI in DATABASE_URL. Keep the
 # individual DB_* variables as a fallback for local development.
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
-DATABASE_CONNECTION_MAX_AGE = int(
-    os.getenv("DB_CONN_MAX_AGE", "0" if DEBUG else "60")
-)
+# Start with short-lived Django connections. This works safely with
+# Neon's transaction-mode PgBouncer pooler; tune only if deployment testing
+# shows that persistent direct connections are beneficial.
+DATABASE_CONNECTION_MAX_AGE = int(os.getenv("DB_CONN_MAX_AGE", "0"))
 if DATABASE_CONNECTION_MAX_AGE < 0:
     raise ImproperlyConfigured("DB_CONN_MAX_AGE cannot be negative.")
 
