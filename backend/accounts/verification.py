@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core import signing
-from django.core.mail import send_mail
+
+from notifications.services import enqueue_email
 
 
 VERIFICATION_SALT = "accounts.email-verification"
@@ -12,7 +13,8 @@ def send_verification_email(user):
     frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:3000").rstrip("/")
     verification_url = f"{frontend_url}/verify-email?token={token}"
 
-    send_mail(
+    return enqueue_email(
+        recipient=user.email,
         subject="Verify your Digital Credentials account",
         message=(
             f"Hello {user.first_name or 'there'},\n\n"
@@ -21,9 +23,7 @@ def send_verification_email(user):
             "This link expires in 24 hours. If you did not create this account, "
             "you can ignore this email."
         ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[user.email],
-        fail_silently=False,
+        dedupe_key=f"account-verification:{user.pk}:{token}",
     )
 
 
