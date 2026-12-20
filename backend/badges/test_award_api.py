@@ -502,6 +502,97 @@ def credential_issue_url(award):
     return reverse("badge-award-issue-credential", kwargs={"award_id": award.pk})
 
 
+def manual_credential_issue_url(event, event_badge):
+    return reverse(
+        "manual-credential-issue",
+        kwargs={"event_slug": event.slug, "event_badge_id": event_badge.pk},
+    )
+
+
+def test_admin_can_directly_issue_manual_credential_to_approved_registrant(
+    api_client, admin, student, event, make_registration
+):
+    event_badge = make_event_badge(event, admin, name="Special Recognition")
+    make_registration(student, status=Registration.Status.APPROVED)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        manual_credential_issue_url(event, event_badge),
+        {
+            "student_id": student.pk,
+            "category": BadgeAward.Category.WINNER,
+            "reason": "Recognized by the event committee.",
+        },
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    award = BadgeAward.objects.get(event_badge=event_badge, student=student)
+    credential = Credential.objects.get(badge_award=award)
+    assert award.status == BadgeAward.Status.APPROVED
+    assert award.source == BadgeAward.Source.MANUAL
+    assert award.category == BadgeAward.Category.WINNER
+    assert award.reviewed_by == admin
+    assert credential.issued_by == admin
+    assert credential.issuance_method == Credential.IssuanceMethod.MANUAL
+    assert credential.snapshot["award_category"] == "Winner"
+
+
+def test_manual_credential_issue_requires_approved_registration(
+    api_client, admin, student, event, make_registration
+):
+    event_badge = make_event_badge(event, admin)
+    make_registration(student, status=Registration.Status.PENDING)
+    api_client.force_authenticate(user=admin)
+
+    response = api_client.post(
+        manual_credential_issue_url(event, event_badge),
+        {"student_id": student.pk},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert not BadgeAward.objects.filter(event_badge=event_badge).exists()
+    assert Credential.objects.count() == 0
+
+
+def test_manual_credential_issue_is_idempotent(
+    api_client, admin, student, event, make_registration
+):
+    event_badge = make_event_badge(event, admin)
+    make_registration(student, status=Registration.Status.APPROVED)
+    api_client.force_authenticate(user=admin)
+    url = manual_credential_issue_url(event, event_badge)
+    payload = {"student_id": student.pk}
+
+    first = api_client.post(url, payload, format="json")
+    second = api_client.post(url, payload, format="json")
+
+    assert first.status_code == status.HTTP_201_CREATED
+    assert second.status_code == status.HTTP_200_OK
+    assert first.data["public_id"] == second.data["public_id"]
+    assert BadgeAward.objects.filter(event_badge=event_badge, student=student).count() == 1
+    assert Credential.objects.count() == 1
+
+
+def test_student_cannot_directly_issue_manual_credentials(
+    api_client, student, another_student, admin, event, make_registration
+):
+    event_badge = make_event_badge(event, admin)
+    make_registration(another_student, status=Registration.Status.APPROVED)
+    api_client.force_authenticate(user=student)
+
+    response = api_client.post(
+        manual_credential_issue_url(event, event_badge),
+        {"student_id": another_student.pk},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert not BadgeAward.objects.exists()
+    assert not Credential.objects.exists()
+
+
 def test_admin_can_issue_credential_for_approved_award(
     api_client, admin, student, event
 ):
