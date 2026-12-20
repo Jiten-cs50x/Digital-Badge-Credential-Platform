@@ -4,12 +4,15 @@ from pathlib import Path
 from django.db import IntegrityError
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
+from django.utils.dateparse import parse_datetime
+from django.db.models import Q
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework import generics
 from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiTypes
 
 from accounts.models import User
@@ -35,8 +38,9 @@ def require_accounts_user(user):
         raise PermissionDenied("Only Accounts staff can access payment verification.")
 
 
-class MyPaymentsView(APIView):
+class MyPaymentsView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = MyPaymentSerializer
 
     @extend_schema(responses=MyPaymentSerializer(many=True))
     def get(self, request):
@@ -51,7 +55,23 @@ class MyPaymentsView(APIView):
         payments = payments.select_related(
             "registration__event", "team__event"
         ).prefetch_related("submissions").distinct().order_by("-created_at")
-        return Response(MyPaymentSerializer(payments, many=True).data)
+
+        payment_status = request.query_params.get("status")
+        if payment_status:
+            if payment_status not in Payment.Status.values:
+                raise ValidationError({"status": "Invalid payment status."})
+            payments = payments.filter(status=payment_status)
+
+        event_slug = request.query_params.get("event")
+        if event_slug:
+            payments = payments.filter(
+                Q(registration__event__slug=event_slug)
+                | Q(team__event__slug=event_slug)
+            )
+
+        page = self.paginate_queryset(payments)
+        serializer = self.get_serializer(page, many=True)
+        return self.get_paginated_response(serializer.data)
 
 
 class PaymentSubmissionCreateView(APIView):
@@ -95,10 +115,11 @@ class PaymentSubmissionCreateView(APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class AccountsPaymentQueueView(APIView):
+class AccountsPaymentQueueView(generics.GenericAPIView):
     """Pending payment submissions visible only to Accounts staff."""
 
     permission_classes = [IsAuthenticated]
+    serializer_class = AccountsPaymentQueueSerializer
 
     @extend_schema(responses=AccountsPaymentQueueSerializer(many=True))
     def get(self, request):
@@ -112,7 +133,36 @@ class AccountsPaymentQueueView(APIView):
             "payment__team__event",
             "payment__team__leader",
         ).order_by("submitted_at")
-        return Response(AccountsPaymentQueueSerializer(submissions, many=True).data)
+
+        event_slug = request.query_params.get("event")
+        if event_slug:
+            submissions = submissions.filter(
+                Q(payment__registration__event__slug=event_slug)
+                | Q(payment__team__event__slug=event_slug)
+            )
+
+        search = request.query_params.get("search")
+        if search:
+            submissions = submissions.filter(
+                Q(utr__icontains=search)
+                | Q(submitted_by__email__icontains=search)
+                | Q(payer_name__icontains=search)
+            )
+
+        for parameter, lookup in (
+            ("submitted_after", "submitted_at__gte"),
+            ("submitted_before", "submitted_at__lte"),
+        ):
+            value = request.query_params.get(parameter)
+            if value:
+                parsed = parse_datetime(value)
+                if parsed is None:
+                    raise ValidationError({parameter: "Use a valid ISO 8601 datetime."})
+                submissions = submissions.filter(**{lookup: parsed})
+
+        page = self.paginate_queryset(submissions)
+        serializer = self.get_serializer(page, many=True)
+        return self.get_paginated_response(serializer.data)
 
 
 class PaymentSubmissionReviewView(APIView):
