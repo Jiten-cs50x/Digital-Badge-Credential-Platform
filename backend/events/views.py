@@ -202,6 +202,7 @@ class EventViewSet(viewsets.ModelViewSet):
                 review_notes=serializer.validated_data.get("review_notes", ""),
             )
 
+        queue_registration_status(registration)
         return Response(
             RegistrationSerializer(registration).data,
             status=status.HTTP_201_CREATED,
