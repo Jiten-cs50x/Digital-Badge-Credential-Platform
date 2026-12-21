@@ -99,7 +99,8 @@ class CertificateTemplateSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     f"{field_name}.font_size must be an integer between 8 and 200."
                 )
-            if config.get("align", "center") not in {"left", "center", "right"}:
+            align = config.get("align", "center")
+            if not isinstance(align, str) or align not in {"left", "center", "right"}:
                 raise serializers.ValidationError(
                     f"{field_name}.align must be left, center, or right."
                 )
