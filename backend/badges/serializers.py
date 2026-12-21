@@ -421,7 +421,7 @@ class OrganisationRoleCredentialSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def get_recipient_name(self, obj):
+    def get_recipient_name(self, obj) -> str:
         return " ".join(part for part in [obj.recipient.first_name, obj.recipient.last_name] if part).strip() or "Credential holder"
 
 
@@ -433,5 +433,5 @@ class PublicOrganisationRoleCredentialSerializer(serializers.ModelSerializer):
         fields = ["public_id", "snapshot", "issued_at", "is_revoked", "revoked_at", "revocation_reason", "is_valid"]
         read_only_fields = fields
 
-    def get_is_valid(self, obj):
+    def get_is_valid(self, obj) -> bool:
         return not obj.is_revoked
