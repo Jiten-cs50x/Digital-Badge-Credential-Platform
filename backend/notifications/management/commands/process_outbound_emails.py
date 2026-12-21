@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.core.mail import send_mail
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -16,6 +17,12 @@ class Command(BaseCommand):
         parser.add_argument("--max-attempts", type=int, default=None)
 
     def handle(self, *args, **options):
+        if not settings.EMAIL_DELIVERY_ENABLED:
+            self.stdout.write(
+                "Email delivery is disabled; queued emails remain pending."
+            )
+            return
+
         batch_size = options["batch_size"]
         max_attempts = options["max_attempts"]
         if batch_size < 1 or batch_size > 500:
