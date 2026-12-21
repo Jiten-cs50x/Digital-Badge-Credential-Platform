@@ -230,6 +230,8 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "ENUM_NAME_OVERRIDES": {
+        "UserRoleEnum": "accounts.models.UserRoleChoices",
+        "TeamMembershipRoleEnum": "registrations.models.TeamMembershipRoleChoices",
         "EventStatusEnum": "events.models.EventStatusChoices",
         "RegistrationStatusEnum": "registrations.models.RegistrationStatusChoices",
         "AttendanceStatusEnum": "registrations.models.AttendanceStatusChoices",
