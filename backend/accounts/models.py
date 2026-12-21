@@ -84,3 +84,7 @@ class UserRoleChange(models.Model):
 
     def __str__(self):
         return f"{self.target.email}: {self.previous_role} -> {self.new_role}"
+
+
+# Module-level alias for stable API schema enum naming.
+UserRoleChoices = User.Role
