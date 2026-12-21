@@ -134,17 +134,17 @@ class AccountsPaymentQueueSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     @extend_schema_field(OpenApiTypes.STR)
-    def get_event_title(self, obj):
+    def get_event_title(self, obj) -> str:
         if obj.payment.registration_id:
             return obj.payment.registration.event.title
         return obj.payment.team.event.title
 
     @extend_schema_field(OpenApiTypes.STR)
-    def get_owner_type(self, obj):
+    def get_owner_type(self, obj) -> str:
         return "REGISTRATION" if obj.payment.registration_id else "TEAM"
 
     @extend_schema_field(OpenApiTypes.STR)
-    def get_owner_label(self, obj):
+    def get_owner_label(self, obj) -> str:
         if obj.payment.registration_id:
             return obj.payment.registration.student.email
         return obj.payment.team.name
