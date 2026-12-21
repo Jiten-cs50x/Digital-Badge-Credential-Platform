@@ -3,12 +3,18 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.urls import reverse
 from django.http import HttpResponse
-from rest_framework import generics, permissions, status
+from rest_framework import generics, permissions, status, serializers
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiTypes
+from drf_spectacular.utils import (
+    extend_schema,
+    OpenApiResponse,
+    OpenApiTypes,
+    OpenApiParameter,
+    inline_serializer,
+)
 
 from events.models import Event
 from registrations.models import Attendance, Registration, Team, TeamMembership
@@ -32,6 +38,7 @@ from .serializers import (
     PublicCredentialVerificationSerializer,
 )
 from .services import issue_credential, render_certificate_pdf, render_credential_certificate_pdf
+from notifications.messages import queue_credential_revoked
 
 
 class BadgeTemplateListCreateView(generics.ListCreateAPIView):
@@ -107,8 +114,9 @@ class EventBadgeDetailView(generics.RetrieveUpdateAPIView):
         ).select_related("event", "badge_template")
 
 
-class BadgeAwardListCreateView(APIView):
+class BadgeAwardListCreateView(generics.GenericAPIView):
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+    serializer_class = BadgeAwardSerializer
 
     def get_event_badge(self, event_slug, event_badge_id):
         return get_object_or_404(
@@ -117,13 +125,46 @@ class BadgeAwardListCreateView(APIView):
             pk=event_badge_id,
         )
 
-    @extend_schema(responses=BadgeAwardSerializer(many=True))
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("page", OpenApiTypes.INT, OpenApiParameter.QUERY),
+            OpenApiParameter("page_size", OpenApiTypes.INT, OpenApiParameter.QUERY),
+        ],
+        responses=inline_serializer(
+            name="BadgeAwardPaginatedResponse",
+            fields={
+                "count": serializers.IntegerField(),
+                "next": serializers.URLField(allow_null=True),
+                "previous": serializers.URLField(allow_null=True),
+                "results": BadgeAwardSerializer(many=True),
+            },
+        ),
+    )
     def get(self, request, event_slug, event_badge_id):
         event_badge = self.get_event_badge(event_slug, event_badge_id)
         awards = BadgeAward.objects.filter(
             event_badge=event_badge
         ).select_related("student", "event_badge__event", "event_badge__badge_template")
-        return Response(BadgeAwardSerializer(awards, many=True).data)
+
+        award_status = request.query_params.get("status")
+        if award_status:
+            if award_status not in BadgeAward.Status.values:
+                raise ValidationError({"status": "Invalid badge award status."})
+            awards = awards.filter(status=award_status)
+
+        category = request.query_params.get("category")
+        if category:
+            if category not in BadgeAward.Category.values:
+                raise ValidationError({"category": "Invalid badge award category."})
+            awards = awards.filter(category=category)
+
+        student_email = request.query_params.get("student")
+        if student_email:
+            awards = awards.filter(student__email__icontains=student_email)
+
+        page = self.paginate_queryset(awards)
+        serializer = self.get_serializer(page, many=True)
+        return self.get_paginated_response(serializer.data)
 
     @extend_schema(request=ManualBadgeAwardCreateSerializer, responses={201: BadgeAwardSerializer})
     def post(self, request, event_slug, event_badge_id):
@@ -170,7 +211,7 @@ class BadgeAwardListCreateView(APIView):
 class AttendanceAwardGenerationView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
-    @extend_schema(request=None, responses=OpenApiResponse(description="Award generation counts and created badge awards."))
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request, event_slug, event_badge_id):
         with transaction.atomic():
             event_badge = get_object_or_404(
@@ -795,6 +836,11 @@ class CredentialReplaceView(APIView):
             original.save(update_fields=[
                 "is_revoked", "revoked_at", "revoked_by", "revocation_reason"
             ])
+            original = Credential.objects.select_related(
+                "badge_award__student", "badge_award__event_badge__event",
+                "badge_award__event_badge__badge_template",
+            ).get(pk=original.pk)
+            queue_credential_revoked(original)
 
             replacement = issue_credential(
                 original.badge_award,
@@ -842,6 +888,11 @@ class CredentialRevokeView(APIView):
                 "revoked_by",
                 "revocation_reason",
             ])
+            credential = Credential.objects.select_related(
+                "badge_award__student", "badge_award__event_badge__event",
+                "badge_award__event_badge__badge_template",
+            ).get(pk=credential.pk)
+            queue_credential_revoked(credential)
 
         return Response({
             "id": str(credential.pk),
@@ -868,6 +919,7 @@ class MyCredentialListView(generics.ListAPIView):
 class PublicCredentialVerificationView(generics.RetrieveAPIView):
     """Public lookup by opaque credential identifier; revoked credentials remain visible."""
 
+    throttle_scope = "public_credential_verification"
     serializer_class = PublicCredentialVerificationSerializer
     permission_classes = [permissions.AllowAny]
     lookup_field = "public_id"

@@ -3,8 +3,18 @@ from datetime import date
 from decimal import Decimal
 
 from rest_framework import serializers
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
+
+from config.upload_validation import validate_image_upload, validate_pdf_upload
 
 from .models import Payment, PaymentSubmission
+
+
+PAYMENT_REVIEW_STATUS_CHOICES = [
+    (PaymentSubmission.Status.VERIFIED, "Verified"),
+    (PaymentSubmission.Status.REJECTED, "Rejected"),
+]
 
 
 class PaymentSubmissionCreateSerializer(serializers.Serializer):
@@ -40,18 +50,19 @@ class PaymentSubmissionCreateSerializer(serializers.Serializer):
     def validate_receipt(self, uploaded):
         if uploaded.size > self.MAX_RECEIPT_SIZE:
             raise serializers.ValidationError("Receipt must be 5 MB or smaller.")
-        content_type = getattr(uploaded, "content_type", "")
-        expected = self.ALLOWED_TYPES.get(content_type)
-        if not expected:
-            raise serializers.ValidationError("Only PDF, PNG, and JPEG receipts are accepted.")
-        extension, signature = expected
-        if not uploaded.name.lower().endswith(extension):
-            raise serializers.ValidationError("Receipt extension does not match its file type.")
-        header = uploaded.read(len(signature))
-        uploaded.seek(0)
-        if header != signature:
-            raise serializers.ValidationError("Receipt file content does not match its declared type.")
-        return uploaded
+        extension = uploaded.name.lower().rsplit(".", 1)[-1] if "." in uploaded.name else ""
+        if extension == "pdf":
+            return validate_pdf_upload(
+                uploaded, max_size=self.MAX_RECEIPT_SIZE, label="Receipt"
+            )
+        if extension in {"png", "jpg", "jpeg"}:
+            return validate_image_upload(
+                uploaded,
+                allowed_formats={"PNG", "JPEG"},
+                max_size=self.MAX_RECEIPT_SIZE,
+                label="Receipt",
+            )
+        raise serializers.ValidationError("Only PDF, PNG, and JPEG receipts are accepted.")
 
 
 class PaymentSubmissionReadSerializer(serializers.ModelSerializer):
@@ -87,12 +98,7 @@ class MyPaymentSerializer(serializers.ModelSerializer):
 
 
 class PaymentReviewSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(
-        choices=[
-            (PaymentSubmission.Status.VERIFIED, "Verified"),
-            (PaymentSubmission.Status.REJECTED, "Rejected"),
-        ]
-    )
+    status = serializers.ChoiceField(choices=PAYMENT_REVIEW_STATUS_CHOICES)
     review_notes = serializers.CharField(required=False, allow_blank=True, default="", max_length=2000)
 
     def validate(self, attrs):
@@ -127,14 +133,17 @@ class AccountsPaymentQueueSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    @extend_schema_field(OpenApiTypes.STR)
     def get_event_title(self, obj) -> str:
         if obj.payment.registration_id:
             return obj.payment.registration.event.title
         return obj.payment.team.event.title
 
+    @extend_schema_field(OpenApiTypes.STR)
     def get_owner_type(self, obj) -> str:
         return "REGISTRATION" if obj.payment.registration_id else "TEAM"
 
+    @extend_schema_field(OpenApiTypes.STR)
     def get_owner_label(self, obj) -> str:
         if obj.payment.registration_id:
             return obj.payment.registration.student.email

@@ -1,4 +1,3 @@
-
 from django.contrib import admin
 
 from .models import Event
@@ -14,11 +13,15 @@ class EventAdmin(admin.ModelAdmin):
         "ends_at",
         "status",
         "capacity",
+        "team_registration_enabled",
+        "min_team_size",
+        "max_team_size",
         "created_by",
     )
 
     list_filter = (
         "status",
+        "team_registration_enabled",
         "starts_at",
     )
 

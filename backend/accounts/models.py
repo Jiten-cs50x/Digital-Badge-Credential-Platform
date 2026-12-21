@@ -38,6 +38,7 @@ class User(AbstractUser):
     class Role(models.TextChoices):
         SUPER_ADMIN = "SUPER_ADMIN", "Super Admin"
         ADMIN = "ADMIN", "Admin"
+        ACCOUNTS = "ACCOUNTS", "Accounts"
         STUDENT = "STUDENT", "Student"
 
     username = None
@@ -49,6 +50,8 @@ class User(AbstractUser):
         choices=Role.choices,
         default=Role.STUDENT,
     )
+    # Existing/admin-created accounts remain verified by default.
+    is_email_verified = models.BooleanField(default=True)
 
     objects = UserManager()
 
@@ -57,3 +60,31 @@ class User(AbstractUser):
 
     def __str__(self):
         return f"{self.email} ({self.role})"
+
+
+class UserRoleChange(models.Model):
+    """Immutable audit record for privileged account role changes."""
+
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="role_changes_made",
+    )
+    target = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="role_changes_received",
+    )
+    previous_role = models.CharField(max_length=20, choices=User.Role.choices)
+    new_role = models.CharField(max_length=20, choices=User.Role.choices)
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-changed_at"]
+
+    def __str__(self):
+        return f"{self.target.email}: {self.previous_role} -> {self.new_role}"
+
+
+# Module-level alias for stable API schema enum naming.
+UserRoleChoices = User.Role

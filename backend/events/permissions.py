@@ -14,5 +14,6 @@ class IsPlatformAdminOrReadOnly(BasePermission):
 
         return (
             request.user.is_authenticated
+            and request.user.is_active
             and request.user.role in ["SUPER_ADMIN", "ADMIN"]
         )

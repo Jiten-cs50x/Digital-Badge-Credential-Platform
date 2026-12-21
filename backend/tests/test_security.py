@@ -26,7 +26,8 @@ def test_admin_can_view_all_registrations(
     api_client.force_authenticate(user=admin)
     response = api_client.get(reverse("registration-list"))
     assert response.status_code == status.HTTP_200_OK
-    assert len(response.data) == 2
+    assert response.data["count"] == 2
+    assert len(response.data["results"]) == 2
 
 
 def test_invalid_attendance_status_is_rejected(
