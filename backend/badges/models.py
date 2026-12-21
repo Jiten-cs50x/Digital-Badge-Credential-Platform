@@ -269,6 +269,30 @@ class Organisation(models.Model):
         return self.name
 
 
+class OrganisationCertificateTemplate(models.Model):
+    """Certificate artwork owned by one organisation."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organisation = models.ForeignKey(Organisation, on_delete=models.CASCADE, related_name="certificate_templates")
+    name = models.CharField(max_length=120)
+    description = models.TextField(blank=True)
+    background_image = models.ImageField(upload_to="organisation_certificate_templates/")
+    field_positions = models.JSONField(default=dict, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_organisation_certificate_templates")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["organisation", "name"], name="unique_org_certificate_template_name")
+        ]
+
+    def __str__(self):
+        return f"{self.organisation.name} - {self.name}"
+
+
 class OrganisationRoleCredential(models.Model):
     """Standalone, publicly verifiable record of a person's role in an organisation.
 
@@ -291,6 +315,13 @@ class OrganisationRoleCredential(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="organisation_role_credentials",
+    )
+    certificate_template = models.ForeignKey(
+        OrganisationCertificateTemplate,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="role_credentials",
     )
     role_title = models.CharField(max_length=120)
     start_date = models.DateField()
