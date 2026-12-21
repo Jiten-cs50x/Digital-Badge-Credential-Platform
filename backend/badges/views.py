@@ -19,7 +19,10 @@ from drf_spectacular.utils import (
 from events.models import Event
 from registrations.models import Attendance, Registration, Team, TeamMembership
 
-from .models import BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge
+from .models import (
+    BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge,
+    Organisation, OrganisationRoleCredential,
+)
 from .permissions import IsPlatformAdmin
 from .serializers import (
     BadgeAwardSerializer,
@@ -36,6 +39,10 @@ from .serializers import (
     CredentialRevocationSerializer,
     CredentialReplacementSerializer,
     PublicCredentialVerificationSerializer,
+    OrganisationSerializer,
+    OrganisationRoleCredentialIssueSerializer,
+    OrganisationRoleCredentialSerializer,
+    PublicOrganisationRoleCredentialSerializer,
 )
 from .services import issue_credential, render_certificate_pdf, render_credential_certificate_pdf
 from notifications.messages import queue_credential_revoked
@@ -931,3 +938,114 @@ class PublicCredentialVerificationView(generics.RetrieveAPIView):
             "badge_award__event_badge__event",
             "badge_award__event_badge__badge_template",
         )
+
+
+
+class OrganisationListCreateView(generics.ListCreateAPIView):
+    serializer_class = OrganisationSerializer
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+    queryset = Organisation.objects.all()
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+
+class OrganisationDetailView(generics.RetrieveUpdateAPIView):
+    serializer_class = OrganisationSerializer
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+    queryset = Organisation.objects.all()
+    lookup_field = "slug"
+    http_method_names = ["get", "patch", "head", "options"]
+
+
+class OrganisationRoleCredentialListCreateView(generics.ListCreateAPIView):
+    serializer_class = OrganisationRoleCredentialSerializer
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+
+    def get_organisation(self):
+        return get_object_or_404(Organisation, slug=self.kwargs["organisation_slug"], is_active=True)
+
+    def get_queryset(self):
+        return OrganisationRoleCredential.objects.filter(
+            organisation=self.get_organisation()
+        ).select_related("organisation", "recipient", "issued_by", "revoked_by")
+
+    def create(self, request, *args, **kwargs):
+        input_serializer = OrganisationRoleCredentialIssueSerializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
+        data = input_serializer.validated_data
+        organisation = self.get_organisation()
+        recipient = data["recipient"]
+        start = data["start_date"]
+        end = data.get("end_date")
+
+        def date_label(value, precision):
+            if value is None:
+                return None
+            return value.strftime("%B %Y") if precision == OrganisationRoleCredential.DatePrecision.MONTH else value.isoformat()
+
+        snapshot = {
+            "organisation": organisation.name,
+            "institution": organisation.institution,
+            "recipient": " ".join(part for part in [recipient.first_name, recipient.last_name] if part).strip() or "Credential holder",
+            "role_title": data["role_title"],
+            "tenure_start": date_label(start, data["start_date_precision"]),
+            "tenure_end": date_label(end, data["end_date_precision"]) if end else "Present",
+        }
+        credential = OrganisationRoleCredential.objects.create(
+            organisation=organisation,
+            recipient=recipient,
+            role_title=data["role_title"],
+            start_date=start,
+            start_date_precision=data["start_date_precision"],
+            end_date=end,
+            end_date_precision=data["end_date_precision"],
+            issued_by=request.user,
+            snapshot=snapshot,
+        )
+        return Response(self.get_serializer(credential).data, status=status.HTTP_201_CREATED)
+
+
+class MyOrganisationRoleCredentialListView(generics.ListAPIView):
+    serializer_class = OrganisationRoleCredentialSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return OrganisationRoleCredential.objects.filter(
+            recipient=self.request.user
+        ).select_related("organisation", "recipient", "issued_by", "revoked_by")
+
+
+class PublicOrganisationRoleCredentialVerificationView(generics.RetrieveAPIView):
+    serializer_class = PublicOrganisationRoleCredentialSerializer
+    permission_classes = [permissions.AllowAny]
+    throttle_scope = "public_credential_verification"
+    lookup_field = "public_id"
+    lookup_url_kwarg = "public_id"
+    queryset = OrganisationRoleCredential.objects.all()
+
+
+class OrganisationRoleCredentialRevokeView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+
+    @extend_schema(request=CredentialRevocationSerializer, responses=OpenApiResponse(description="Revoked organisational role credential."))
+    def post(self, request, credential_id):
+        serializer = CredentialRevocationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            credential = get_object_or_404(
+                OrganisationRoleCredential.objects.select_for_update(),
+                pk=credential_id,
+            )
+            if credential.is_revoked:
+                return Response({"detail": "This credential has already been revoked."}, status=status.HTTP_409_CONFLICT)
+            credential.is_revoked = True
+            credential.revoked_at = timezone.now()
+            credential.revoked_by = request.user
+            credential.revocation_reason = serializer.validated_data["reason"]
+            credential.save(update_fields=["is_revoked", "revoked_at", "revoked_by", "revocation_reason"])
+        return Response(self.get_serializer_data(credential), status=status.HTTP_200_OK)
+
+    @staticmethod
+    def get_serializer_data(credential):
+        return OrganisationRoleCredentialSerializer(credential).data
