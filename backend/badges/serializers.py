@@ -70,6 +70,16 @@ class CertificateTemplateSerializer(serializers.ModelSerializer):
             label="Certificate background",
         )
 
+    def validate(self, attrs):
+        if self.instance and self.instance.role_credentials.exists():
+            protected_fields = {"name", "description", "background_image", "field_positions"}
+            changed = [field for field in protected_fields if field in attrs and attrs[field] != getattr(self.instance, field)]
+            if changed:
+                raise serializers.ValidationError({
+                    "detail": "A certificate design already used by an issued credential cannot be modified. Create a new template version instead."
+                })
+        return attrs
+
     def validate_field_positions(self, value):
         if not isinstance(value, dict):
             raise serializers.ValidationError("Field positions must be a JSON object.")
@@ -423,7 +433,7 @@ class OrganisationRoleCredentialSerializer(serializers.ModelSerializer):
             "recipient_name", "role_title", "start_date", "start_date_precision",
             "end_date", "end_date_precision", "issued_at", "issued_by",
             "issued_by_email", "snapshot", "is_revoked", "revoked_at",
-            "revoked_by", "revocation_reason",
+            "revoked_by", "revocation_reason", "certificate_template",
         ]
         read_only_fields = fields
 
