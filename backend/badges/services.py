@@ -137,3 +137,23 @@ def render_credential_certificate_pdf(credential, verification_url):
         build_certificate_values(credential),
         verification_url=verification_url,
     )
+
+
+
+def render_organisation_role_credential_pdf(credential, verification_url):
+    """Render an organisation role credential using its selected organisation design."""
+    template = credential.certificate_template
+    if template is None:
+        raise ValueError("No organisation certificate template is assigned.")
+    snapshot = credential.snapshot
+    values = {
+        "recipient_name": snapshot.get("recipient", "Credential holder"),
+        "role_title": snapshot.get("role_title", ""),
+        "organisation_name": snapshot.get("organisation", ""),
+        "institution": snapshot.get("institution", ""),
+        "tenure_start": snapshot.get("tenure_start", ""),
+        "tenure_end": snapshot.get("tenure_end", "Present"),
+        "issued_at": credential.issued_at.strftime("%d %B %Y"),
+        "credential_id": str(credential.public_id),
+    }
+    return render_certificate_pdf(template, values, verification_url=verification_url)
