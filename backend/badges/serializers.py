@@ -2,7 +2,10 @@ from rest_framework import serializers
 
 from accounts.models import User
 from config.upload_validation import validate_image_upload
-from .models import BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge
+from .models import (
+    BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge,
+    Organisation, OrganisationRoleCredential,
+)
 
 
 REVIEW_DECISION_CHOICES = [
@@ -371,3 +374,64 @@ class PublicCredentialVerificationSerializer(serializers.ModelSerializer):
 
     def get_replaces_public_id(self, obj) -> str | None:
         return str(obj.replaces.public_id) if obj.replaces_id else None
+
+
+
+class OrganisationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Organisation
+        fields = ["id", "name", "slug", "institution", "description", "website", "is_active", "created_at", "updated_at"]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+
+class OrganisationRoleCredentialIssueSerializer(serializers.Serializer):
+    recipient_id = serializers.PrimaryKeyRelatedField(source="recipient", queryset=User.objects.filter(is_active=True))
+    role_title = serializers.CharField(max_length=120, trim_whitespace=True)
+    start_date = serializers.DateField()
+    start_date_precision = serializers.ChoiceField(choices=OrganisationRoleCredential.DatePrecision.choices, default=OrganisationRoleCredential.DatePrecision.DAY)
+    end_date = serializers.DateField(required=False, allow_null=True, default=None)
+    end_date_precision = serializers.ChoiceField(choices=OrganisationRoleCredential.DatePrecision.choices, required=False, default=OrganisationRoleCredential.DatePrecision.DAY)
+
+    def validate(self, attrs):
+        for field in ("start_date", "end_date"):
+            precision = attrs.get(f"{field}_precision")
+            value = attrs.get(field)
+            if value and precision == OrganisationRoleCredential.DatePrecision.MONTH and value.day != 1:
+                raise serializers.ValidationError({field: "For month-only precision, use the first day of the month as the stored date."})
+        if attrs.get("end_date") and attrs["end_date"] < attrs["start_date"]:
+            raise serializers.ValidationError({"end_date": "End date cannot precede start date."})
+        if attrs.get("end_date") is None:
+            attrs["end_date_precision"] = OrganisationRoleCredential.DatePrecision.DAY
+        return attrs
+
+
+class OrganisationRoleCredentialSerializer(serializers.ModelSerializer):
+    organisation_name = serializers.CharField(source="organisation.name", read_only=True)
+    recipient_name = serializers.SerializerMethodField()
+    issued_by_email = serializers.EmailField(source="issued_by.email", read_only=True)
+
+    class Meta:
+        model = OrganisationRoleCredential
+        fields = [
+            "id", "public_id", "organisation", "organisation_name", "recipient",
+            "recipient_name", "role_title", "start_date", "start_date_precision",
+            "end_date", "end_date_precision", "issued_at", "issued_by",
+            "issued_by_email", "snapshot", "is_revoked", "revoked_at",
+            "revoked_by", "revocation_reason",
+        ]
+        read_only_fields = fields
+
+    def get_recipient_name(self, obj):
+        return " ".join(part for part in [obj.recipient.first_name, obj.recipient.last_name] if part).strip() or "Credential holder"
+
+
+class PublicOrganisationRoleCredentialSerializer(serializers.ModelSerializer):
+    is_valid = serializers.SerializerMethodField()
+
+    class Meta:
+        model = OrganisationRoleCredential
+        fields = ["public_id", "snapshot", "issued_at", "is_revoked", "revoked_at", "revocation_reason", "is_valid"]
+        read_only_fields = fields
+
+    def get_is_valid(self, obj):
+        return not obj.is_revoked
