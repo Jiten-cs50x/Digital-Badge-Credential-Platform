@@ -20,11 +20,29 @@ from .views import (
     BadgeTemplateDetailView,
     BadgeTemplateListCreateView,
     EventBadgeDetailView,
+    OrganisationListCreateView,
+    OrganisationDetailView,
+    OrganisationCertificateTemplateListCreateView,
+    OrganisationCertificateTemplateDetailView,
+    MyOrganisationRoleCredentialCertificateDownloadView,
+    OrganisationRoleCredentialListCreateView,
+    MyOrganisationRoleCredentialListView,
+    PublicOrganisationRoleCredentialVerificationView,
+    OrganisationRoleCredentialRevokeView,
     EventBadgeListCreateView,
 )
 
 
 urlpatterns = [
+    path("organisations/", OrganisationListCreateView.as_view(), name="organisation-list-create"),
+    path("organisations/<slug:slug>/", OrganisationDetailView.as_view(), name="organisation-detail"),
+    path("organisations/<slug:organisation_slug>/certificate-templates/", OrganisationCertificateTemplateListCreateView.as_view(), name="organisation-certificate-template-list-create"),
+    path("organisations/<slug:organisation_slug>/certificate-templates/<uuid:pk>/", OrganisationCertificateTemplateDetailView.as_view(), name="organisation-certificate-template-detail"),
+    path("organisation-role-credentials/<uuid:credential_id>/certificate/", MyOrganisationRoleCredentialCertificateDownloadView.as_view(), name="my-organisation-role-credential-certificate-download"),
+    path("organisations/<slug:organisation_slug>/role-credentials/", OrganisationRoleCredentialListCreateView.as_view(), name="organisation-role-credential-list-create"),
+    path("organisation-role-credentials/my/", MyOrganisationRoleCredentialListView.as_view(), name="my-organisation-role-credentials"),
+    path("organisation-role-credentials/verify/<uuid:public_id>/", PublicOrganisationRoleCredentialVerificationView.as_view(), name="public-organisation-role-credential-verification"),
+    path("organisation-role-credentials/<uuid:credential_id>/revoke/", OrganisationRoleCredentialRevokeView.as_view(), name="organisation-role-credential-revoke"),
     path(
         "certificate-templates/",
         CertificateTemplateListCreateView.as_view(),

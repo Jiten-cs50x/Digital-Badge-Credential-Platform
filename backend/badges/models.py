@@ -242,3 +242,141 @@ class Credential(models.Model):
 
 # Module-level aliases allow drf-spectacular to resolve nested TextChoices.
 BadgeAwardStatusChoices = BadgeAward.Status
+
+
+class Organisation(models.Model):
+    """An institution, society, club, or other organisation represented on the platform."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=160)
+    slug = models.SlugField(max_length=180, unique=True)
+    institution = models.CharField(max_length=180, blank=True)
+    description = models.TextField(blank=True)
+    website = models.URLField(max_length=500, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_organisations",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class OrganisationCertificateTemplate(models.Model):
+    """Certificate artwork owned by one organisation."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organisation = models.ForeignKey(Organisation, on_delete=models.CASCADE, related_name="certificate_templates")
+    name = models.CharField(max_length=120)
+    description = models.TextField(blank=True)
+    background_image = models.ImageField(upload_to="organisation_certificate_templates/")
+    field_positions = models.JSONField(default=dict, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_organisation_certificate_templates")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["organisation", "name"], name="unique_org_certificate_template_name")
+        ]
+
+    def __str__(self):
+        return f"{self.organisation.name} - {self.name}"
+
+
+class OrganisationRoleCredential(models.Model):
+    """Standalone, publicly verifiable record of a person's role in an organisation.
+
+    This credential is evidence of a position only. It deliberately has no
+    relationship to platform account roles or permissions.
+    """
+
+    class DatePrecision(models.TextChoices):
+        DAY = "DAY", "Exact date"
+        MONTH = "MONTH", "Month only"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    organisation = models.ForeignKey(
+        Organisation,
+        on_delete=models.PROTECT,
+        related_name="role_credentials",
+    )
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="organisation_role_credentials",
+    )
+    certificate_template = models.ForeignKey(
+        OrganisationCertificateTemplate,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="role_credentials",
+    )
+    role_title = models.CharField(max_length=120)
+    start_date = models.DateField()
+    start_date_precision = models.CharField(
+        max_length=10,
+        choices=DatePrecision.choices,
+        default=DatePrecision.DAY,
+    )
+    end_date = models.DateField(null=True, blank=True)
+    end_date_precision = models.CharField(
+        max_length=10,
+        choices=DatePrecision.choices,
+        default=DatePrecision.DAY,
+    )
+    issued_at = models.DateTimeField(default=timezone.now, editable=False)
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="issued_organisation_role_credentials",
+    )
+    snapshot = models.JSONField(default=dict)
+    is_revoked = models.BooleanField(default=False)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="revoked_organisation_role_credentials",
+    )
+    revocation_reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-issued_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(end_date__isnull=True) | Q(end_date__gte=models.F("start_date")),
+                name="org_role_credential_end_after_start",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["recipient", "issued_at"],
+                name="org_role_recipient_issued_idx",
+            ),
+            models.Index(
+                fields=["organisation", "role_title"],
+                name="org_role_org_title_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.role_title} - {self.organisation.name} - {self.recipient}"
+
+    @property
+    def is_current(self):
+        return not self.is_revoked and self.end_date is None
+
