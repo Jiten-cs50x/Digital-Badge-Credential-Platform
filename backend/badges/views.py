@@ -21,7 +21,7 @@ from registrations.models import Attendance, Registration, Team, TeamMembership
 
 from .models import (
     BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge,
-    Organisation, OrganisationRoleCredential,
+    Organisation, OrganisationCertificateTemplate, OrganisationRoleCredential,
 )
 from .permissions import IsPlatformAdmin
 from .serializers import (
@@ -40,11 +40,12 @@ from .serializers import (
     CredentialReplacementSerializer,
     PublicCredentialVerificationSerializer,
     OrganisationSerializer,
+    OrganisationCertificateTemplateSerializer,
     OrganisationRoleCredentialIssueSerializer,
     OrganisationRoleCredentialSerializer,
     PublicOrganisationRoleCredentialSerializer,
 )
-from .services import issue_credential, render_certificate_pdf, render_credential_certificate_pdf
+from .services import issue_credential, render_certificate_pdf, render_credential_certificate_pdf, render_organisation_role_credential_pdf
 from notifications.messages import queue_credential_revoked
 
 
@@ -950,6 +951,37 @@ class OrganisationListCreateView(generics.ListCreateAPIView):
         serializer.save(created_by=self.request.user)
 
 
+class OrganisationCertificateTemplateListCreateView(generics.ListCreateAPIView):
+    serializer_class = OrganisationCertificateTemplateSerializer
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_organisation(self):
+        return get_object_or_404(Organisation, slug=self.kwargs["organisation_slug"], is_active=True)
+
+    def get_queryset(self):
+        queryset = OrganisationCertificateTemplate.objects.filter(organisation=self.get_organisation()).select_related("organisation", "created_by")
+        active = self.request.query_params.get("active")
+        if active == "true":
+            queryset = queryset.filter(is_active=True)
+        elif active == "false":
+            queryset = queryset.filter(is_active=False)
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(organisation=self.get_organisation(), created_by=self.request.user)
+
+
+class OrganisationCertificateTemplateDetailView(generics.RetrieveUpdateAPIView):
+    serializer_class = OrganisationCertificateTemplateSerializer
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
+    parser_classes = [MultiPartParser, FormParser]
+    http_method_names = ["get", "patch", "head", "options"]
+
+    def get_queryset(self):
+        return OrganisationCertificateTemplate.objects.filter(organisation__slug=self.kwargs["organisation_slug"]).select_related("organisation", "created_by")
+
+
 class OrganisationDetailView(generics.RetrieveUpdateAPIView):
     serializer_class = OrganisationSerializer
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
@@ -968,7 +1000,7 @@ class OrganisationRoleCredentialListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         return OrganisationRoleCredential.objects.filter(
             organisation=self.get_organisation()
-        ).select_related("organisation", "recipient", "issued_by", "revoked_by")
+        ).select_related("organisation", "recipient", "issued_by", "revoked_by", "certificate_template")
 
     def create(self, request, *args, **kwargs):
         input_serializer = OrganisationRoleCredentialIssueSerializer(data=request.data)
@@ -976,6 +1008,9 @@ class OrganisationRoleCredentialListCreateView(generics.ListCreateAPIView):
         data = input_serializer.validated_data
         organisation = self.get_organisation()
         recipient = data["recipient"]
+        certificate_template = data.get("certificate_template")
+        if certificate_template and certificate_template.organisation_id != organisation.id:
+            raise ValidationError({"certificate_template_id": "The selected template belongs to another organisation."})
         start = data["start_date"]
         end = data.get("end_date")
 
@@ -991,10 +1026,12 @@ class OrganisationRoleCredentialListCreateView(generics.ListCreateAPIView):
             "role_title": data["role_title"],
             "tenure_start": date_label(start, data["start_date_precision"]),
             "tenure_end": date_label(end, data["end_date_precision"]) if end else "Present",
+            "certificate_template": certificate_template.name if certificate_template else None,
         }
         credential = OrganisationRoleCredential.objects.create(
             organisation=organisation,
             recipient=recipient,
+            certificate_template=certificate_template,
             role_title=data["role_title"],
             start_date=start,
             start_date_precision=data["start_date_precision"],
@@ -1004,6 +1041,29 @@ class OrganisationRoleCredentialListCreateView(generics.ListCreateAPIView):
             snapshot=snapshot,
         )
         return Response(self.get_serializer(credential).data, status=status.HTTP_201_CREATED)
+
+
+class MyOrganisationRoleCredentialCertificateDownloadView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses={(200, "application/pdf"): OpenApiTypes.BINARY})
+    def get(self, request, credential_id):
+        credential = get_object_or_404(
+            OrganisationRoleCredential.objects.select_related("organisation", "recipient", "certificate_template"),
+            pk=credential_id,
+            recipient=request.user,
+        )
+        if credential.is_revoked:
+            raise ValidationError({"detail": "A revoked credential cannot be downloaded."})
+        if credential.certificate_template is None:
+            raise ValidationError({"detail": "No certificate template was selected for this credential."})
+        verification_url = request.build_absolute_uri(
+            reverse("public-organisation-role-credential-verification", kwargs={"public_id": credential.public_id})
+        )
+        pdf_content = render_organisation_role_credential_pdf(credential, verification_url)
+        response = HttpResponse(pdf_content, content_type="application/pdf")
+        response["Content-Disposition"] = f'attachment; filename="organisation-credential-{credential.public_id}.pdf"'
+        return response
 
 
 class MyOrganisationRoleCredentialListView(generics.ListAPIView):
