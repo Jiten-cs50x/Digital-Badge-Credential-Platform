@@ -280,3 +280,4 @@ RegistrationStatusChoices = Registration.Status
 AttendanceStatusChoices = Attendance.Status
 TeamStatusChoices = Team.Status
 TeamMembershipStatusChoices = TeamMembership.Status
+TeamMembershipRoleChoices = TeamMembership.Role
