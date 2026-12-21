@@ -257,6 +257,9 @@ EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", default=True)
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@localhost")
+# Keep notification records queued until a production sender is configured.
+# Local development remains enabled by default and uses the console backend.
+EMAIL_DELIVERY_ENABLED = env_bool("EMAIL_DELIVERY_ENABLED", default=DEBUG)
 FRONTEND_URL = os.getenv(
     "FRONTEND_URL",
     "http://localhost:3000" if DEBUG else "",
@@ -269,19 +272,20 @@ if not DEBUG:
         raise ImproperlyConfigured(
             "FRONTEND_URL must be an absolute HTTPS URL when DEBUG=False."
         )
-    if EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend" and not EMAIL_HOST:
-        raise ImproperlyConfigured(
-            "EMAIL_HOST must be configured when production SMTP delivery is enabled."
-        )
-    if EMAIL_BACKEND == "notifications.email_backend.ResendEmailBackend":
-        if not os.getenv("RESEND_API_KEY", "").strip():
+    if EMAIL_DELIVERY_ENABLED:
+        if EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend" and not EMAIL_HOST:
             raise ImproperlyConfigured(
-                "RESEND_API_KEY must be configured for Resend email delivery."
+                "EMAIL_HOST must be configured when production SMTP delivery is enabled."
             )
-        if DEFAULT_FROM_EMAIL.endswith("@localhost"):
-            raise ImproperlyConfigured(
-                "Set DEFAULT_FROM_EMAIL to a sender address verified with Resend."
-            )
+        if EMAIL_BACKEND == "notifications.email_backend.ResendEmailBackend":
+            if not os.getenv("RESEND_API_KEY", "").strip():
+                raise ImproperlyConfigured(
+                    "RESEND_API_KEY must be configured for Resend email delivery."
+                )
+            if DEFAULT_FROM_EMAIL.endswith("@localhost"):
+                raise ImproperlyConfigured(
+                    "Set DEFAULT_FROM_EMAIL to a sender address verified with Resend."
+                )
 
 # A long random secret used only by the external scheduler to trigger email processing.
 OUTBOUND_EMAIL_JOB_TOKEN = os.getenv("OUTBOUND_EMAIL_JOB_TOKEN", "").strip()
