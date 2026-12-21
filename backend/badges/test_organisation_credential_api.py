@@ -177,5 +177,6 @@ class OrganisationRoleCredentialAPITests(APITestCase):
         self.client.force_authenticate(self.student)
         response = self.client.get(reverse("my-organisation-role-credentials"))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]["id"], str(own.pk))
+        results = response.data.get("results", response.data)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["id"], str(own.pk))
