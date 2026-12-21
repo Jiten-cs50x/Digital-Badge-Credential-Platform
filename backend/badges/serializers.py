@@ -70,16 +70,6 @@ class CertificateTemplateSerializer(serializers.ModelSerializer):
             label="Certificate background",
         )
 
-    def validate(self, attrs):
-        if self.instance and self.instance.role_credentials.exists():
-            protected_fields = {"name", "description", "background_image", "field_positions"}
-            changed = [field for field in protected_fields if field in attrs and attrs[field] != getattr(self.instance, field)]
-            if changed:
-                raise serializers.ValidationError({
-                    "detail": "A certificate design already used by an issued credential cannot be modified. Create a new template version instead."
-                })
-        return attrs
-
     def validate_field_positions(self, value):
         if not isinstance(value, dict):
             raise serializers.ValidationError("Field positions must be a JSON object.")
@@ -458,6 +448,16 @@ class OrganisationCertificateTemplateSerializer(serializers.ModelSerializer):
         model = OrganisationCertificateTemplate
         fields = ["id", "organisation", "name", "description", "background_image", "field_positions", "is_active", "created_by", "created_at", "updated_at"]
         read_only_fields = ["id", "organisation", "created_by", "created_at", "updated_at"]
+
+    def validate(self, attrs):
+        if self.instance and self.instance.role_credentials.exists():
+            protected_fields = {"name", "description", "background_image", "field_positions"}
+            changed = [field for field in protected_fields if field in attrs and attrs[field] != getattr(self.instance, field)]
+            if changed:
+                raise serializers.ValidationError({
+                    "detail": "A certificate design already used by an issued credential cannot be modified. Create a new template version instead."
+                })
+        return attrs
 
     def validate_background_image(self, value):
         return validate_image_upload(value, allowed_formats={"PNG", "JPEG"}, max_size=10 * 1024 * 1024, label="Organisation certificate background")
