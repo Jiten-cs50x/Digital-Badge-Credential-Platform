@@ -45,11 +45,7 @@ services:
         value: auto
       - key: R2_PUBLIC_CUSTOM_DOMAIN
         sync: false
-      - key: EMAIL_BACKEND
-        value: notifications.email_backend.ResendEmailBackend
-      - key: RESEND_API_KEY
-        sync: false
-      - key: DEFAULT_FROM_EMAIL
-        sync: false
+      - key: EMAIL_DELIVERY_ENABLED
+        value: "False"
       - key: OUTBOUND_EMAIL_JOB_TOKEN
         generateValue: true
