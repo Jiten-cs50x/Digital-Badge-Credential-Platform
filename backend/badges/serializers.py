@@ -4,7 +4,7 @@ from accounts.models import User
 from config.upload_validation import validate_image_upload
 from .models import (
     BadgeAward, BadgeTemplate, CertificateTemplate, Credential, EventBadge,
-    Organisation, OrganisationRoleCredential,
+    Organisation, OrganisationCertificateTemplate, OrganisationRoleCredential,
 )
 
 
@@ -386,6 +386,12 @@ class OrganisationSerializer(serializers.ModelSerializer):
 
 class OrganisationRoleCredentialIssueSerializer(serializers.Serializer):
     recipient_id = serializers.PrimaryKeyRelatedField(source="recipient", queryset=User.objects.filter(is_active=True))
+    certificate_template_id = serializers.PrimaryKeyRelatedField(
+        source="certificate_template",
+        queryset=OrganisationCertificateTemplate.objects.filter(is_active=True),
+        required=False,
+        allow_null=True,
+    )
     role_title = serializers.CharField(max_length=120, trim_whitespace=True)
     start_date = serializers.DateField()
     start_date_precision = serializers.ChoiceField(choices=OrganisationRoleCredential.DatePrecision.choices, default=OrganisationRoleCredential.DatePrecision.DAY)
@@ -435,3 +441,35 @@ class PublicOrganisationRoleCredentialSerializer(serializers.ModelSerializer):
 
     def get_is_valid(self, obj) -> bool:
         return not obj.is_revoked
+
+
+class OrganisationCertificateTemplateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OrganisationCertificateTemplate
+        fields = ["id", "organisation", "name", "description", "background_image", "field_positions", "is_active", "created_by", "created_at", "updated_at"]
+        read_only_fields = ["id", "organisation", "created_by", "created_at", "updated_at"]
+
+    def validate_background_image(self, value):
+        return validate_image_upload(value, allowed_formats={"PNG", "JPEG"}, max_size=10 * 1024 * 1024, label="Organisation certificate background")
+
+    def validate_field_positions(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Field positions must be a JSON object.")
+        allowed_fields = {"recipient_name", "role_title", "organisation_name", "institution", "tenure_start", "tenure_end", "issued_at", "credential_id", "qr_code"}
+        for field_name, config in value.items():
+            if field_name not in allowed_fields or not isinstance(config, dict):
+                raise serializers.ValidationError(f"Invalid certificate field configuration: {field_name}.")
+            for coordinate in ("x", "y"):
+                coordinate_value = config.get(coordinate)
+                if not isinstance(coordinate_value, (int, float)) or not 0 <= coordinate_value <= 100:
+                    raise serializers.ValidationError(f"{field_name}.{coordinate} must be between 0 and 100.")
+            if "font_size" in config and (not isinstance(config["font_size"], int) or not 8 <= config["font_size"] <= 200):
+                raise serializers.ValidationError(f"{field_name}.font_size must be between 8 and 200.")
+            if config.get("align", "center") not in {"left", "center", "right"}:
+                raise serializers.ValidationError(f"{field_name}.align must be left, center, or right.")
+            color = config.get("color", "#000000")
+            if not isinstance(color, str) or len(color) != 7 or not color.startswith("#") or any(c not in "0123456789abcdefABCDEF" for c in color[1:]):
+                raise serializers.ValidationError(f"{field_name}.color must be a hex color.")
+            if field_name == "qr_code" and "size" in config and (not isinstance(config["size"], int) or not 64 <= config["size"] <= 600):
+                raise serializers.ValidationError("qr_code.size must be between 64 and 600.")
+        return value
