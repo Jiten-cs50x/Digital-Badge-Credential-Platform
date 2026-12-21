@@ -9,6 +9,7 @@ from rest_framework.test import APITestCase
 
 from accounts.models import User
 from badges.models import Organisation, OrganisationCertificateTemplate, OrganisationRoleCredential
+from badges.serializers import OrganisationCertificateTemplateSerializer
 
 
 class OrganisationRoleCredentialAPITests(APITestCase):
@@ -274,3 +275,66 @@ class OrganisationRoleCredentialAPITests(APITestCase):
             kwargs={"credential_id": credential.pk},
         ))
         self.assertEqual(response.status_code, 400)
+
+    def test_template_design_cannot_be_changed_after_credential_issuance(self):
+        template = self._create_template()
+        OrganisationRoleCredential.objects.create(
+            organisation=self.organisation,
+            recipient=self.student,
+            certificate_template=template,
+            role_title="President",
+            start_date=date(2026, 7, 1),
+            start_date_precision="MONTH",
+            issued_by=self.admin,
+            snapshot={"role_title": "President"},
+        )
+        self.client.force_authenticate(self.admin)
+        response = self.client.patch(
+            reverse(
+                "organisation-certificate-template-detail",
+                kwargs={"organisation_slug": self.organisation.slug, "pk": template.pk},
+            ),
+            {"name": "Changed after issue"},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_template_rejects_non_string_alignment_without_server_error(self):
+        image_buffer = BytesIO()
+        Image.new("RGB", (800, 600), "white").save(image_buffer, format="PNG")
+        image_buffer.seek(0)
+        serializer = OrganisationCertificateTemplateSerializer(data={
+            "name": "Invalid alignment",
+            "background_image": SimpleUploadedFile(
+                "invalid-alignment.png", image_buffer.read(), content_type="image/png"
+            ),
+            "field_positions": {
+                "recipient_name": {"x": 50, "y": 40, "align": ["center"]}
+            },
+        })
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("field_positions", serializer.errors)
+
+    def test_only_credential_holder_can_download_certificate(self):
+        template = self._create_template()
+        credential = OrganisationRoleCredential.objects.create(
+            organisation=self.organisation,
+            recipient=self.student,
+            certificate_template=template,
+            role_title="President",
+            start_date=date(2026, 7, 1),
+            start_date_precision="MONTH",
+            issued_by=self.admin,
+            snapshot={"role_title": "President"},
+        )
+        another_student = User.objects.create_user(
+            email="another-role-api-student@example.com",
+            password="testpass123",
+            role=User.Role.STUDENT,
+        )
+        self.client.force_authenticate(another_student)
+        response = self.client.get(reverse(
+            "my-organisation-role-credential-certificate-download",
+            kwargs={"credential_id": credential.pk},
+        ))
+        self.assertEqual(response.status_code, 404)
