@@ -43,6 +43,19 @@ def test_enqueue_email_deduplicates_by_key():
     assert OutboundEmail.objects.count() == 1
 
 
+def test_worker_leaves_email_queued_when_delivery_is_disabled(settings):
+    settings.EMAIL_DELIVERY_ENABLED = False
+    queued = enqueue_email("student@example.com", "Hello", "Welcome")
+
+    call_command("process_outbound_emails")
+
+    queued.refresh_from_db()
+    assert queued.status == OutboundEmail.Status.PENDING
+    assert queued.attempts == 0
+    assert queued.sent_at is None
+    assert len(mail.outbox) == 0
+
+
 def test_worker_sends_queued_email_and_marks_it_sent():
     queued = enqueue_email("student@example.com", "Hello", "Welcome")
 
