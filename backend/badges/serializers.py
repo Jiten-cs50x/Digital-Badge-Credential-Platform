@@ -476,7 +476,8 @@ class OrganisationCertificateTemplateSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError(f"{field_name}.{coordinate} must be between 0 and 100.")
             if "font_size" in config and (not isinstance(config["font_size"], int) or not 8 <= config["font_size"] <= 200):
                 raise serializers.ValidationError(f"{field_name}.font_size must be between 8 and 200.")
-            if config.get("align", "center") not in {"left", "center", "right"}:
+            align = config.get("align", "center")
+            if not isinstance(align, str) or align not in {"left", "center", "right"}:
                 raise serializers.ValidationError(f"{field_name}.align must be left, center, or right.")
             color = config.get("color", "#000000")
             if not isinstance(color, str) or len(color) != 7 or not color.startswith("#") or any(c not in "0123456789abcdefABCDEF" for c in color[1:]):
