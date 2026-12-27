@@ -1,7 +1,6 @@
 from datetime import timedelta
 from io import BytesIO
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -194,6 +193,10 @@ def test_payment_receipt_is_stored_outside_public_media(submission_setup):
     )
     assert response.status_code == 201
     submission = PaymentSubmission.objects.get(pk=response.data["id"])
-    assert Path(submission.receipt.path).is_relative_to(Path(private_payment_storage.location))
+
+    # Assert the configured private storage backend is used without assuming
+    # that the backend exposes a local filesystem path (R2 does not).
+    assert submission.receipt.storage is private_payment_storage
+    assert private_payment_storage.exists(submission.receipt.name)
     with pytest.raises(ValueError):
         _ = submission.receipt.url
