@@ -1318,6 +1318,389 @@ paths:
               schema:
                 $ref: '#/components/schemas/Event'
           description: ''
+  /api/v1/organisation-role-credentials/{credential_id}/certificate/:
+    get:
+      operationId: organisation_role_credentials_certificate_retrieve
+      parameters:
+      - in: path
+        name: credential_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - organisation-role-credentials
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/organisation-role-credentials/{credential_id}/revoke/:
+    post:
+      operationId: organisation_role_credentials_revoke_create
+      parameters:
+      - in: path
+        name: credential_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - organisation-role-credentials
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CredentialRevocation'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CredentialRevocation'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CredentialRevocation'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: Revoked organisational role credential.
+  /api/v1/organisation-role-credentials/my/:
+    get:
+      operationId: organisation_role_credentials_my_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - organisation-role-credentials
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrganisationRoleCredentialList'
+          description: ''
+  /api/v1/organisation-role-credentials/verify/{public_id}/:
+    get:
+      operationId: organisation_role_credentials_verify_retrieve
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - organisation-role-credentials
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicOrganisationRoleCredential'
+          description: ''
+  /api/v1/organisations/:
+    get:
+      operationId: organisations_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - organisations
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrganisationList'
+          description: ''
+    post:
+      operationId: organisations_create
+      tags:
+      - organisations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Organisation'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Organisation'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Organisation'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organisation'
+          description: ''
+  /api/v1/organisations/{organisation_slug}/certificate-templates/:
+    get:
+      operationId: organisations_certificate_templates_list
+      parameters:
+      - in: path
+        name: organisation_slug
+        schema:
+          type: string
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - organisations
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrganisationCertificateTemplateList'
+          description: ''
+    post:
+      operationId: organisations_certificate_templates_create
+      parameters:
+      - in: path
+        name: organisation_slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - organisations
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OrganisationCertificateTemplate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OrganisationCertificateTemplate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationCertificateTemplate'
+          description: ''
+  /api/v1/organisations/{organisation_slug}/certificate-templates/{id}/:
+    get:
+      operationId: organisations_certificate_templates_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: organisation_slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - organisations
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationCertificateTemplate'
+          description: ''
+    patch:
+      operationId: organisations_certificate_templates_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: organisation_slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - organisations
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedOrganisationCertificateTemplate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedOrganisationCertificateTemplate'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationCertificateTemplate'
+          description: ''
+  /api/v1/organisations/{organisation_slug}/role-credentials/:
+    get:
+      operationId: organisations_role_credentials_list
+      parameters:
+      - in: path
+        name: organisation_slug
+        schema:
+          type: string
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - organisations
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrganisationRoleCredentialList'
+          description: ''
+    post:
+      operationId: organisations_role_credentials_create
+      parameters:
+      - in: path
+        name: organisation_slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - organisations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganisationRoleCredential'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OrganisationRoleCredential'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OrganisationRoleCredential'
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationRoleCredential'
+          description: ''
+  /api/v1/organisations/{slug}/:
+    get:
+      operationId: organisations_retrieve
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - organisations
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organisation'
+          description: ''
+    patch:
+      operationId: organisations_partial_update
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - organisations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedOrganisation'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedOrganisation'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedOrganisation'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organisation'
+          description: ''
   /api/v1/payments/{payment_id}/submissions/:
     post:
       operationId: payments_submissions_create
@@ -2393,6 +2776,14 @@ components:
       required:
       - email
       - password
+    EndDatePrecisionEnum:
+      enum:
+      - DAY
+      - MONTH
+      type: string
+      description: |-
+        * `DAY` - Exact date
+        * `MONTH` - Month only
     Event:
       type: object
       properties:
@@ -2674,6 +3065,187 @@ components:
       - next
       - previous
       - results
+    Organisation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 160
+        slug:
+          type: string
+          maxLength: 180
+          pattern: ^[-a-zA-Z0-9_]+$
+        institution:
+          type: string
+          maxLength: 180
+        description:
+          type: string
+        website:
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 500
+          - type: string
+            maxLength: 0
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - name
+      - slug
+      - updated_at
+    OrganisationCertificateTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        organisation:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        background_image:
+          type: string
+          format: uri
+        field_positions: {}
+        is_active:
+          type: boolean
+        created_by:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - background_image
+      - created_at
+      - created_by
+      - id
+      - name
+      - organisation
+      - updated_at
+    OrganisationRoleCredential:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        organisation:
+          type: string
+          format: uuid
+          readOnly: true
+        organisation_name:
+          type: string
+          readOnly: true
+        recipient:
+          type: integer
+          readOnly: true
+        recipient_name:
+          type: string
+          readOnly: true
+        role_title:
+          type: string
+          readOnly: true
+        start_date:
+          type: string
+          format: date
+          readOnly: true
+        start_date_precision:
+          allOf:
+          - $ref: '#/components/schemas/EndDatePrecisionEnum'
+          readOnly: true
+        end_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        end_date_precision:
+          allOf:
+          - $ref: '#/components/schemas/EndDatePrecisionEnum'
+          readOnly: true
+        issued_at:
+          type: string
+          format: date-time
+          readOnly: true
+        issued_by:
+          type: integer
+          readOnly: true
+        issued_by_email:
+          type: string
+          format: email
+          readOnly: true
+        snapshot:
+          readOnly: true
+        is_revoked:
+          type: boolean
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        revoked_by:
+          type: integer
+          readOnly: true
+          nullable: true
+        revocation_reason:
+          type: string
+          readOnly: true
+        certificate_template:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+      required:
+      - certificate_template
+      - end_date
+      - end_date_precision
+      - id
+      - is_revoked
+      - issued_at
+      - issued_by
+      - issued_by_email
+      - organisation
+      - organisation_name
+      - public_id
+      - recipient
+      - recipient_name
+      - revocation_reason
+      - revoked_at
+      - revoked_by
+      - role_title
+      - snapshot
+      - start_date
+      - start_date_precision
     PaginatedBadgeTemplateList:
       type: object
       required:
@@ -2789,6 +3361,75 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Event'
+    PaginatedOrganisationCertificateTemplateList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganisationCertificateTemplate'
+    PaginatedOrganisationList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Organisation'
+    PaginatedOrganisationRoleCredentialList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganisationRoleCredential'
     PaginatedRegistrationList:
       type: object
       required:
@@ -3089,6 +3730,75 @@ components:
           type: string
           format: date-time
           readOnly: true
+    PatchedOrganisation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 160
+        slug:
+          type: string
+          maxLength: 180
+          pattern: ^[-a-zA-Z0-9_]+$
+        institution:
+          type: string
+          maxLength: 180
+        description:
+          type: string
+        website:
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 500
+          - type: string
+            maxLength: 0
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedOrganisationCertificateTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        organisation:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+        background_image:
+          type: string
+          format: uri
+        field_positions: {}
+        is_active:
+          type: boolean
+        created_by:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
     PaymentReview:
       type: object
       properties:
@@ -3246,6 +3956,41 @@ components:
       - public_id
       - replacement_public_id
       - replaces_public_id
+      - revoked_at
+      - snapshot
+    PublicOrganisationRoleCredential:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        snapshot:
+          readOnly: true
+        issued_at:
+          type: string
+          format: date-time
+          readOnly: true
+        is_revoked:
+          type: boolean
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        revocation_reason:
+          type: string
+          readOnly: true
+        is_valid:
+          type: boolean
+          readOnly: true
+      required:
+      - is_revoked
+      - is_valid
+      - issued_at
+      - public_id
+      - revocation_reason
       - revoked_at
       - snapshot
     Registration:
